@@ -1,0 +1,8 @@
+c File: star.col
+c Node 1 is the center hub.
+p edge 6 5
+e 1 2
+e 1 3
+e 1 4
+e 1 5
+e 1 6
