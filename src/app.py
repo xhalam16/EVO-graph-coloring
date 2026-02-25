@@ -16,8 +16,9 @@ common_graph = ColoredGraph.from_dimacs(read_dimacs_file("../data/dimacs_test.co
 def fitness(chromosome):
     # colored_graph = ColoredGraph.from_given_colors(common_graph, chromosome)
     common_graph.set_colors(chromosome)
+    return common_graph.num_edges() - common_graph.num_conflicts()
 
-    return 1 / (1 + common_graph.num_conflicts())
+    # return 1 / (1 + common_graph.num_conflicts())
 
 
 def random_population(num_individuals, num_colors):
