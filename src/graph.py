@@ -6,19 +6,17 @@ class ColoredGraph:
 
     NO_COLOR = -1
 
-    def __init__(self, graph: nx.Graph, colors):
+    def __init__(self, graph: nx.Graph, colors=None):
         self.G = graph
+
+        if colors is None:
+            colors = np.full(graph.number_of_nodes(), self.NO_COLOR, dtype=int)
 
         if len(colors) != graph.number_of_nodes():
             raise ValueError(
-                f"Number of colors ({len(colors)}) must match number of vertices ({graph.vertices}). Use factory methods for handling this automatically."
+                f"Number of colors ({len(colors)}) must match number of vertices ({graph.number_of_nodes()}). Use factory methods for handling this automatically."
             )
         self.colors = np.array(colors, dtype=int)
-
-    # the logic for random coloring
-    @staticmethod
-    def random_colors(num_colors, size):
-        return np.random.randint(0, num_colors, size=size)
 
     @classmethod
     def from_empty(cls, graph: nx.Graph):
@@ -27,8 +25,7 @@ class ColoredGraph:
 
     @classmethod
     def from_random_colors(cls, graph: nx.Graph, num_colors):
-        colors = cls.random_colors(num_colors, size=graph.number_of_nodes())
-        return cls(graph, colors)
+        return cls(graph).randomize_colors(num_colors)
 
     @classmethod
     def from_given_colors(cls, graph: nx.Graph, provided_colors):
@@ -47,8 +44,14 @@ class ColoredGraph:
 
         return cls(graph, colors)
 
+    # Todo: make this method more complex by trying some heuristics to generate better colorings, instead of just random colors
     def randomize_colors(self, num_colors):
-        self.colors = self.random_colors(num_colors, size=self.G.number_of_nodes())
+        self.colors = np.random.randint(
+            0, num_colors, size=self.G.number_of_nodes(), dtype=int
+        )
+
+        # return self to allow chaining of methods, e.g. graph.randomize_colors(3).visualize()
+        return self
 
     def get_colors(self):
         return self.colors
