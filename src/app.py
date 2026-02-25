@@ -1,4 +1,4 @@
-from graph import ColoredGraph
+from src.graph import ColoredGraph
 import matplotlib.pyplot as plt
 import networkx as nx
 
