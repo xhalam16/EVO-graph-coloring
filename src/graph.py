@@ -20,8 +20,7 @@ class ColoredGraph:
 
     @classmethod
     def from_empty(cls, graph: nx.Graph):
-        colors = np.full(graph.number_of_nodes(), cls.NO_COLOR, dtype=int)
-        return cls(graph, colors)
+        return cls(graph, colors=None)
 
     @classmethod
     def from_random_colors(cls, graph: nx.Graph, num_colors):
@@ -43,6 +42,23 @@ class ColoredGraph:
         colors[:lim] = provided_slice
 
         return cls(graph, colors)
+
+    @classmethod
+    def from_dimacs(cls, dimacs_statements):
+        graph = nx.Graph()
+
+        for line in dimacs_statements:
+            line = line.strip()
+            if line.startswith("c"):
+                continue  # skip comments
+            elif line.startswith("p"):
+                _, _, num_vertices, _ = line.split()
+                graph.add_nodes_from(range(int(num_vertices)))
+            elif line.startswith("e"):
+                _, u, v = line.split()
+                graph.add_edge(int(u) - 1, int(v) - 1)  # convert to 0-based indexing
+
+        return cls.from_empty(graph)
 
     # Todo: make this method more complex by trying some heuristics to generate better colorings, instead of just random colors
     def randomize_colors(self, num_colors):
@@ -113,3 +129,10 @@ class ColoredGraph:
 
         if show:
             plt.show()
+
+    def to_dimacs(self):
+        lines = []
+        lines.append(f"p edge {self.G.number_of_nodes()} {self.G.number_of_edges()}")
+        for u, v in self.G.edges():
+            lines.append(f"e {u + 1} {v + 1}")  # convert to 1-based indexing
+        return "\n".join(lines)
