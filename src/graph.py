@@ -79,6 +79,12 @@ class ColoredGraph:
             )
         self.colors = np.array(new_colors, dtype=int)
 
+    def num_edges(self):
+        return self.G.number_of_edges()
+
+    def num_vertices(self):
+        return self.G.number_of_nodes()
+
     def get_adjacency_matrix(self):
         return nx.to_numpy_array(self.G, dtype=int)
 
