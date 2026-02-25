@@ -1,11 +1,16 @@
 from graph import ColoredGraph
 import matplotlib.pyplot as plt
-import networkx as nx
+
+
+def read_dimacs_file(file_path):
+    with open(file_path, "r") as file:
+        lines = file.readlines()
+    return lines
 
 
 # graph = nx.gnm_random_graph(n=10, m=20)
-graph = nx.gnp_random_graph(n=10, p=0.3, directed=False)
-common_graph = ColoredGraph.from_empty(graph)
+# graph = nx.gnp_random_graph(n=10, p=0.3, directed=False)
+common_graph = ColoredGraph.from_dimacs(read_dimacs_file("../data/dimacs_test.col"))
 
 
 def fitness(chromosome):
@@ -29,7 +34,6 @@ def visualize_population(population):
     fig, axes = plt.subplots(1, num_individuals, figsize=(5 * num_individuals, 5))
 
     for i, (individual, ax) in enumerate(zip(population, axes)):
-        print("individual", individual)
         # individualGraph = ColoredGraph.from_given_colors(common_graph, individual)
         common_graph.set_colors(individual)
         common_graph.visualize(ax=ax, show=False)
