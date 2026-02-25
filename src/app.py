@@ -1,4 +1,4 @@
-from src.graph import ColoredGraph
+from graph import ColoredGraph
 import matplotlib.pyplot as plt
 import networkx as nx
 
@@ -35,19 +35,7 @@ def visualize_population(population):
         common_graph.visualize(ax=ax, show=False)
         conflicts = common_graph.num_conflicts()
         ax.set_title(
-            f"Individual {i + 1}\nConflicts: {conflicts}\nFitness: {fitness(individual):.4f}"
-        )
-        # ax.set_xlabel("Chromosome: " + ", ".join(map(str, individual.get_colors())))
-        # This places text at the bottom center of the axis area
-        ax.text(
-            0.5,
-            -0.15,
-            f"Chromosome: {list(individual)}",
-            ha="center",
-            va="top",
-            transform=ax.transAxes,
-            fontsize=10,
-            bbox=dict(facecolor="white", alpha=0.5),
+            f"Individual {i + 1}\nConflicts: {conflicts}\nFitness: {fitness(individual):.4f}\nChromosome: {individual}",
         )
 
     plt.tight_layout()
