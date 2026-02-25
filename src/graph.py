@@ -96,7 +96,7 @@ class ColoredGraph:
 
         node_colors = [self._node_color(v) for v in self.G.nodes()]
 
-        pos = nx.spring_layout(self.G, seed=seed)
+        pos = nx.spring_layout(self.G, seed=seed, k=0.15, iterations=50)
 
         nx.draw(
             self.G,
@@ -105,8 +105,10 @@ class ColoredGraph:
             with_labels=True,
             node_color=node_colors,
             node_size=800,
-            arrows=self.G.is_directed(),  # Explicitly enable arrows for oriented graphs
-            arrowsize=20,  # Make them visible
+            arrows=True,  # Explicitly enable arrows for oriented graphs
+            arrowsize=(
+                20 if self.G.is_directed() else 0
+            ),  # Set arrow size for oriented graphs, hide for undirected
         )
 
         if show:
