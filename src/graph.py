@@ -75,3 +75,6 @@ def num_conflicts(graph: nx.Graph, colorsBatch):
 
 def randomize_colors(graph: nx.Graph, n):
     return np.random.randint(0, n, size=graph.number_of_nodes(), dtype=int)
+
+def dsatur_coloring(graph: nx.Graph):
+    return nx.greedy_color(graph, strategy="DSATUR").values()

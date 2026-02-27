@@ -76,7 +76,7 @@ if __name__ == "__main__":
     # K_UPPER_BOUND = common_graph.number_of_nodes() // 2
     
     # upper bound on K from DSATUR heuristic, +1 because we want to try one less than that
-    K_UPPER_BOUND = len(set(gr.dsatur_coloring(common_graph).values()))
+    K_UPPER_BOUND = len(set(gr.dsatur_coloring(common_graph)))
     
     # we sometimes may know clique number or known chromatic
     K_LOWER_BOUND = 11
