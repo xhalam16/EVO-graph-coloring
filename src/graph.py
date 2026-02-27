@@ -60,16 +60,17 @@ def visualize_cgraph(graph, colors=None, ax=None, show=True, seed=42):
         plt.show()
 
 
-def num_conflicts(graph: nx.Graph, colors):
+def num_conflicts(graph: nx.Graph, colorsBatch):
+    colorsBatch = np.atleast_2d(colorsBatch)
     adjacency_matrix = nx.to_numpy_array(graph, dtype=int)
 
-    same_color_matrix = (colors[:, None] == colors[None, :]).astype(int)
+    same_color_matrix = (colorsBatch[:, :, None] == colorsBatch[:, None, :]).astype(int)
     conflict_matrix = adjacency_matrix * same_color_matrix
 
     # do NOT divide by 2 for oriented graphs, because (u,v) and (v,u) are not the same conflict
     divident = 2 if not graph.is_directed() else 1
 
-    return np.sum(conflict_matrix, dtype=int) // divident
+    return np.sum(conflict_matrix, axis=(1, 2)) // divident
 
 
 def randomize_colors(graph: nx.Graph, n):
