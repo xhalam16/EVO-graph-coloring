@@ -10,14 +10,12 @@ import networkx as nx
 common_graph = gr.graph_from_dimacs("../data/david.col")
 
 
-BEST_FITNESS = (
-    common_graph.number_of_edges()
-)  # maximum fitness is when there are no conflicts
+# fitness represents the negative value of conflicts
+BEST_FITNESS = 0
 
 def fitness(solution):
     # print(f"Evaluating solution with chromosome {solution}")
-    conflicts = gr.num_conflicts(common_graph, solution)[0]
-    return BEST_FITNESS - conflicts  # we want to maximize the number of edges without conflicts
+    return -gr.num_conflicts(common_graph, solution)[0]
 
 
 
@@ -49,8 +47,33 @@ def custom_crossover(parents, offspring_size, ga_instance):
     pass
 
 
-def custom_mutation(offspring, ga_instance):
-    pass
+def mutate(offspring, ga_instance):
+    for chromosome in offspring:
+        # 1. Get nodes with issues
+        # (Assuming your gr.num_conflicts returns a per-node count)
+        node_conflicts = gr.get_per_node_conflicts(common_graph, chromosome)
+        conflicting_vertices = np.where(node_conflicts > 0)[0]
+        
+        if len(conflicting_vertices) == 0:
+            continue
+            
+        target_v = np.random.choice(conflicting_vertices)
+        
+        # 2. Get colors used by neighbors
+        neighbor_colors = {chromosome[neighbor] for neighbor in common_graph.neighbors(target_v)}
+        
+        # 3. Find a color NOT in that set
+        # This is 100x faster than calling gr.num_conflicts in a loop
+        for color in ga_instance.gene_space:
+            if color not in neighbor_colors:
+                chromosome[target_v] = color
+                break 
+
+    return offspring
+    
+    
+            
+        
 
 
 def custom_parent_selection(fitness, num_parents, ga_instance):
@@ -76,10 +99,10 @@ if __name__ == "__main__":
     # K_UPPER_BOUND = common_graph.number_of_nodes() // 2
     
     # upper bound on K from DSATUR heuristic, +1 because we want to try one less than that
-    K_UPPER_BOUND = len(set(gr.dsatur_coloring(common_graph)))
+    K_UPPER_BOUND = len(set(gr.dsatur_coloring(common_graph))) + 10
     
     # we sometimes may know clique number or known chromatic
-    K_LOWER_BOUND = 11
+    K_LOWER_BOUND = None
 
     # population = random_population(
     #     num_individuals=NUM_INDIVIDUALS, num_colors=NUM_COLORS
@@ -111,7 +134,7 @@ if __name__ == "__main__":
                 num_parents_mating=20,  # number of parents to mate
                 # on_stop=on_stop,  # callback when GA stops
                 # on_generation=on_generation,  # callback on each generation
-                mutation_type="swap",  # use random mutation
+                mutation_type=mutate,  # use random mutation
                 crossover_type="two_points",  # use single point crossover
                 parent_selection_type="tournament",  # use tournament selection
                 
