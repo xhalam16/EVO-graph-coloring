@@ -14,7 +14,7 @@ BEST_FITNESS = (
     common_graph.number_of_edges()
 )  # maximum fitness is when there are no conflicts
 
-def fitness_func(ga_instance, solution, solution_idx):
+def fitness(solution):
     # print(f"Evaluating solution with chromosome {solution}")
     conflicts = gr.num_conflicts(common_graph, solution)[0]
     return BEST_FITNESS - conflicts  # we want to maximize the number of edges without conflicts
@@ -38,7 +38,7 @@ def visualize_population(population):
         conflicts = gr.num_conflicts(common_graph, individual)
         gr.visualize_cgraph(common_graph, colors=individual, ax=ax, show=False)
         ax.set_title(
-            f"Individual {i + 1}\nConflicts: {conflicts}\nFitness: {fitness_func(None, individual, 0):.4f}\nChromosome: {individual}",
+            f"Individual {i + 1}\nConflicts: {conflicts}\nFitness: {fitness(individual):.4f}\nChromosome: {individual}",
         )
 
     plt.tight_layout()
@@ -106,7 +106,7 @@ if __name__ == "__main__":
                 gene_space=range(best_K),  # possible gene values = color indices
                 # stop_criteria=f"reach_{BEST_FITNESS}",  # stop when we reach the best fitness
                 fitness_batch_size=1,  # evaluate fitness one by one
-                fitness_func=fitness_func,  # our custom fitness function
+                fitness_func=lambda ga_instance, solution, solution_idx: fitness(solution),  # our custom fitness function
                 num_generations=500,  # maximum number of generations
                 num_parents_mating=20,  # number of parents to mate
                 # on_stop=on_stop,  # callback when GA stops
@@ -145,7 +145,7 @@ if __name__ == "__main__":
             
     print("-" * 50)
     if best_sol is not None:
-        print(f"Best K found: {best_K} with fitness {fitness_func(None, best_sol, 0)}")
+        print(f"Best K found: {best_K} with fitness {fitness(best_sol)}")
         print(f"Best solution (coloring): {best_sol}")
     else:
         print("No valid coloring found. Try increasing K_UPPER_BOUND or NUM_RUNS.")
