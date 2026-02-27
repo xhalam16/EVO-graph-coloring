@@ -106,8 +106,6 @@ if __name__ == "__main__":
         mutation_probability=0.5,  # mutation probability
         crossover_type="two_points",  # use single point crossover
         parent_selection_type="tournament",  # use tournament selection
-        
-        allow_duplicate_genes=False
     )
     best_K = None
     best_sol = None
