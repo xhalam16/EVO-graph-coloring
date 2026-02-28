@@ -6,6 +6,17 @@ import networkx as nx
 import sys
 
 
+def parse_lower_bound(default=None):
+    try:
+        return int(sys.argv[1]) if len(sys.argv) > 1 else default
+    except ValueError:
+        print(
+            "Warning: Invalid lower bound provided. It should be an integer.",
+            file=sys.stderr,
+        )
+        return default
+
+
 # graph = nx.gnm_random_graph(n=10, m=20)
 # graph = nx.gnp_random_graph(n=10, p=0.3, directed=False)
 common_graph = gr.graph_from_dimacs("../data/david.col")
@@ -85,7 +96,21 @@ def mutate(offspring, ga_instance):
 
 
 def custom_parent_selection(fitness, num_parents, ga_instance):
-    pass
+    population = ga_instance.population
+    pop_size = np.size(population, axis=0)
+    tournament_size = 3
+    # how much we punish "identical" individuals
+    diversity_factory = 0.5
+    selected_indices = []
+    top_individual = population[np.argmax(fitness)]
+
+    candidates = np.random.randint(0, pop_size, size=(num_parents, tournament_size))
+    similarities = np.sum(population[candidates] == top_individual, axis=2)
+    scores = fitness[candidates] - (diversity_factory * similarities)
+    winners = np.argmax(scores, axis=1)
+    selected_indices = candidates[np.arange(num_parents), winners]
+
+    return population[selected_indices], np.array(selected_indices)
 
 
 def on_stop(ga_instance, values):
@@ -97,7 +122,6 @@ def on_generation(ga_instance):
 
 
 if __name__ == "__main__":
-    import time
 
     # NUM_COLORS = 2
     NUM_INDIVIDUALS = 100  # population size
@@ -110,7 +134,8 @@ if __name__ == "__main__":
     K_UPPER_BOUND = len(set(gr.dsatur_coloring(common_graph))) + 10
 
     # we sometimes may know clique number or known chromatic
-    K_LOWER_BOUND = int(sys.argv[1]) if len(sys.argv) > 1 else None
+    K_LOWER_BOUND = parse_lower_bound(default=1)
+
     print(f"Using K_LOWER_BOUND={K_LOWER_BOUND} from command line argument")
 
     # population = random_population(
