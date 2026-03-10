@@ -88,6 +88,35 @@ def random_mutation(offspring, ga_instance):
     return offspring
 
 
+def initial_population(
+    graph: nx.Graph, num_individuals, num_genes, num_colors, pct_heuristic=0.2
+):
+
+    if pct_heuristic is None or pct_heuristic <= 0:
+        return None
+
+    num_heuristic = int(num_individuals * pct_heuristic)
+    num_random = num_individuals - num_heuristic
+
+    population = np.empty((num_individuals, num_genes), dtype=int)
+
+    # Heuristic-based individuals using DSATUR coloring
+    for i in range(num_heuristic):
+        coloring = gr.dsatur_coloring(graph)
+        chromosome = np.array([coloring[i] for i in range(num_genes)])
+
+        # clip potential color indices to fit within num_colors
+        chromosome = np.mod(chromosome, num_colors)
+        population[i] = chromosome
+
+    # Random individuals
+    population[num_heuristic:] = np.random.randint(
+        0, num_colors, size=(num_random, num_genes), dtype=int
+    )
+
+    return population
+
+
 def custom_crossover(parents, offspring_size, ga_instance):
     num_offspring = offspring_size[0]
     num_nodes = offspring_size[1]
@@ -228,6 +257,13 @@ def run_program(t_id, num_individuals, num_runs, k_upper_bound, k_lower_bound):
                 parent_selection_type="tournament",  # use tournament selection
                 keep_parents=0,
                 keep_elitism=num_individuals // 10,  # top 10%
+                initial_population=initial_population(
+                    graph=common_graph,
+                    num_individuals=num_individuals,
+                    num_genes=common_graph.number_of_nodes(),
+                    num_colors=best_K,
+                    pct_heuristic=0.2,  # 20% of the population is initialized with DSATUR heuristic
+                ),
             )
 
             ga.run()
