@@ -32,35 +32,7 @@ def fitness(solution):
     return -gr.num_conflicts(common_graph, solution)[0]
 
 
-def random_population(num_individuals, num_colors):
-    population = []
-    for _ in range(num_individuals):
-        # common_graph.randomize_colors(num_colors=num_colors)
-        population.append(gr.randomize_colors(common_graph, num_colors=num_colors))
-    return population
-
-
-def visualize_population(population):
-    num_individuals = len(population)
-    fig, axes = plt.subplots(1, num_individuals, figsize=(5 * num_individuals, 5))
-
-    for i, (individual, ax) in enumerate(zip(population, axes)):
-        # individualGraph = ColoredGraph.from_given_colors(common_graph, individual)
-        conflicts = gr.num_conflicts(common_graph, individual)
-        gr.visualize_cgraph(common_graph, colors=individual, ax=ax, show=False)
-        ax.set_title(
-            f"Individual {i + 1}\nConflicts: {conflicts}\nFitness: {fitness(individual):.4f}\nChromosome: {individual}",
-        )
-
-    plt.tight_layout()
-    plt.show()
-
-
-def custom_crossover(parents, offspring_size, ga_instance):
-    pass
-
-
-def select_vertex_to_mutate_roulette(conflicting_nodes_matrix):
+def select_vertex_to_mutate_roulette(conflicting_nodes_matrix, p_mutation):
     num_batches, num_vertices = conflicting_nodes_matrix.shape
     spin = np.random.rand(num_batches, 1)
     row_totals = conflicting_nodes_matrix.sum(axis=1, keepdims=True)
@@ -73,15 +45,19 @@ def select_vertex_to_mutate_roulette(conflicting_nodes_matrix):
     selection = (cumulative_probs > spin).argmax(axis=1)
 
     # mark batches with no conflicts to skip mutation
-    selection[row_totals.flatten() == 0] = -1
+    can_mutate = np.random.rand(num_batches) < p_mutation
+    no_conflict_mask = row_totals.flatten() == 0
+    # if no conflicts or we decide not to mutate, mark with -1 to indicate no mutation
+    selection[no_conflict_mask | (~can_mutate)] = -1  # -1 indicates no mutation
 
     return np.arange(num_batches), selection
 
 
-def mutate(offspring, ga_instance):
+def custom_mutation(offspring, ga_instance):
+
     conflicting_nodes_matrix = gr.get_per_node_conflicts(common_graph, offspring)
     batch_indices, vertex_indices = select_vertex_to_mutate_roulette(
-        conflicting_nodes_matrix
+        conflicting_nodes_matrix, p_mutation=0.7
     )
 
     valid_mutations = vertex_indices != -1
@@ -97,6 +73,22 @@ def mutate(offspring, ga_instance):
     return offspring
 
 
+def random_mutation(offspring, ga_instance):
+    p_mutation = 0.3
+
+    num_batches, num_vertices = offspring.shape
+
+    change_mask = np.random.rand(num_batches, num_vertices) < p_mutation
+
+    available_colors = ga_instance.gene_space
+    new_values = np.random.choice(available_colors, size=np.count_nonzero(change_mask))
+
+    offspring[change_mask] = new_values
+
+    return offspring
+
+
+# Note: this wasn't performing well compared to built-in tournament, so its here only for reference
 def custom_parent_selection(fitness, num_parents, ga_instance):
     population = ga_instance.population
     pop_size = np.size(population, axis=0)
@@ -173,8 +165,12 @@ def run_program(t_id, num_individuals, num_runs, k_upper_bound, k_lower_bound):
                 num_parents_mating=20,  # number of parents to mate
                 # on_stop=on_stop,  # callback when GA stops
                 # on_generation=on_generation,  # callback on each generation
-                mutation_type=mutate,  # use random mutation
-                crossover_type="two_points",  # use single point crossover
+                # MUTATION
+                # mutation_type=random_mutation,
+                mutation_type=random_mutation,
+                # CROSSOVER
+                # crossover_type="uniform",  # use uniform crossover
+                crossover_type="two_points",  # use our custom crossover
                 parent_selection_type="tournament",  # use tournament selection
                 keep_parents=0,
                 keep_elitism=num_individuals // 10,  # top 10%
@@ -228,8 +224,8 @@ def run_program(t_id, num_individuals, num_runs, k_upper_bound, k_lower_bound):
 if __name__ == "__main__":
     NUM_TRIALS = 1
     NUM_INDIVIDUALS = 100
-    NUM_RUNS = 10
-    K_UPPER_BOUND = len(set(gr.dsatur_coloring(common_graph))) + 10
+    NUM_RUNS = 5
+    K_UPPER_BOUND = len(set(gr.dsatur_coloring(common_graph).values())) + 10
     K_LOWER_BOUND = parse_lower_bound(default=1)
 
     func = partial(
@@ -258,8 +254,17 @@ if __name__ == "__main__":
             f"Trial {result['trial']}: Time = {result['time']:.2f} seconds, Best K = {result['best_K']}, Fitness = {result['best_fitness']}"
         )
 
-    best_solution = min(results, key=lambda x: (x["best_K"], -x["best_fitness"]))
-    print(
-        f"\nMost accurate solution found in Trial {best_solution['trial']} with K={best_solution['best_K']} and fitness={best_solution['best_fitness']}"
+    best_solution = min(
+        results,
+        key=lambda x: (
+            x["best_K"],
+            -x["best_fitness"] if x["best_fitness"] is not None else float("inf"),
+        ),
     )
-    print(f"Best solution coloring: {best_solution['best_solution']}")
+    if best_solution["best_fitness"] is None:
+        print("\nNo valid coloring found in any trial.")
+    else:
+        print(
+            f"\nMost accurate solution found in Trial {best_solution['trial']} with K={best_solution['best_K']} and fitness={best_solution['best_fitness']}"
+        )
+        print(f"Best solution coloring: {best_solution['best_solution']}")
