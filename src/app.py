@@ -4,11 +4,13 @@ import pygad
 import numpy as np
 import networkx as nx
 import sys
+import multiprocessing as mp
+from functools import partial
 
 
 def parse_lower_bound(default=None):
     try:
-        return int(sys.argv[1]) if len(sys.argv) > 1 else default
+        return int(sys.argv[2]) if len(sys.argv) > 2 else default
     except ValueError:
         print(
             "Warning: Invalid lower bound provided. It should be an integer.",
@@ -19,7 +21,7 @@ def parse_lower_bound(default=None):
 
 # graph = nx.gnm_random_graph(n=10, m=20)
 # graph = nx.gnp_random_graph(n=10, p=0.3, directed=False)
-common_graph = gr.graph_from_dimacs("../data/david.col")
+common_graph = gr.graph_from_dimacs(f"../data/{sys.argv[1]}.col")
 
 # fitness represents the negative value of conflicts
 BEST_FITNESS = 0
@@ -121,22 +123,23 @@ def on_generation(ga_instance):
     print("Generated population:", ga_instance.population)
 
 
-if __name__ == "__main__":
+def run_program(t_id, num_individuals, num_runs, k_upper_bound, k_lower_bound):
+    import time
+
+    def print_w_tid(*args, **kwargs):
+        print(f"T{t_id}:", *args, **kwargs)
+
+    print(f"Running program with thread id: {t_id}")
+    np.random.seed(int(time.time() * 1000) % 2**32 + t_id)
 
     # NUM_COLORS = 2
-    NUM_INDIVIDUALS = 100  # population size
-    NUM_RUNS = 5
 
     # initial guess for number of colors
     # K_UPPER_BOUND = common_graph.number_of_nodes() // 2
 
     # upper bound on K from DSATUR heuristic, +1 because we want to try one less than that
-    K_UPPER_BOUND = len(set(gr.dsatur_coloring(common_graph))) + 10
 
-    # we sometimes may know clique number or known chromatic
-    K_LOWER_BOUND = parse_lower_bound(default=1)
-
-    print(f"Using K_LOWER_BOUND={K_LOWER_BOUND} from command line argument")
+    print(f"Using K_LOWER_BOUND={k_lower_bound} from command line argument")
 
     # population = random_population(
     #     num_individuals=NUM_INDIVIDUALS, num_colors=NUM_COLORS
@@ -146,18 +149,18 @@ if __name__ == "__main__":
     print("Best objective (edges without conflicts) is:", BEST_FITNESS)
     print("number of nodes:", common_graph.number_of_nodes())
 
-    best_K = K_UPPER_BOUND
+    best_K = k_upper_bound
     best_sol = None
 
     start_time = time.time()
     while True:
         success = False
-        for r in range(NUM_RUNS):
-            print(f"Trying with K={best_K} colors, run {r + 1}/{NUM_RUNS}")
+        for r in range(num_runs):
+            print_w_tid(f"Trying with K={best_K} colors, run {r + 1}/{num_runs}")
             ga = pygad.GA(
                 # initial_population=population,  # use our custom random population
                 num_genes=common_graph.number_of_nodes(),  # chromosome length = number of vertices
-                sol_per_pop=NUM_INDIVIDUALS,  # population size
+                sol_per_pop=num_individuals,  # population size
                 gene_type=int,  # genes are integers (color indices)
                 # gene_space=range(NUM_COLORS),  # possible gene values = color indices
                 gene_space=range(best_K),  # possible gene values = color indices
@@ -174,7 +177,7 @@ if __name__ == "__main__":
                 crossover_type="two_points",  # use single point crossover
                 parent_selection_type="tournament",  # use tournament selection
                 keep_parents=0,
-                keep_elitism=NUM_INDIVIDUALS // 10,  # top 10%
+                keep_elitism=num_individuals // 10,  # top 10%
             )
 
             ga.run()
@@ -187,27 +190,76 @@ if __name__ == "__main__":
                 best_K = found_K
                 best_sol = found_sol
                 success = True
-                print(f"Found valid coloring with K={best_K} colors")
+                print_w_tid(f"Found valid coloring with K={best_K} colors")
                 break  # stop trying with this K, try smaller K
 
         if success:
 
-            if best_K <= K_LOWER_BOUND:
-                print(f"Reached known lower bound K={best_K}. Stopping.")
+            if best_K <= k_lower_bound:
+                print_w_tid(f"Reached known lower bound K={best_K}. Stopping.")
                 break  # reached known lower bound, stop searching for smaller K
 
             best_K -= 1  # try to find a solution with fewer colors
         else:
-            print(f"No valid coloring found with K={best_K} colors. Stopping.")
+            print_w_tid(f"No valid coloring found with K={best_K} colors. Stopping.")
             best_K += 1  # revert to last successful K
             break  # no solution found with this K, stop searching for smaller K
 
     print("-" * 50)
     end_time = time.time()
-    print(f"Total time: {end_time - start_time:.2f} seconds")
+    print_w_tid(f"Total time: {end_time - start_time:.2f} seconds")
     if best_sol is not None:
-        print(f"Best K found: {best_K} with fitness {fitness(best_sol)}")
-        print(f"Best solution (coloring): {best_sol}")
+        print_w_tid(f"Best K found: {best_K} with fitness {fitness(best_sol)}")
+        print_w_tid(f"Best solution (coloring): {best_sol}")
     else:
-        print("No valid coloring found. Try increasing K_UPPER_BOUND or NUM_RUNS.")
-    gr.visualize_cgraph(common_graph, colors=best_sol, show=True)
+        print_w_tid(
+            "No valid coloring found. Try increasing K_UPPER_BOUND or NUM_RUNS."
+        )
+
+    return {
+        "trial": t_id,
+        "time": end_time - start_time,
+        "best_K": best_K,
+        "best_solution": best_sol,
+        "best_fitness": fitness(best_sol) if best_sol is not None else None,
+    }
+
+
+if __name__ == "__main__":
+    NUM_TRIALS = 1
+    NUM_INDIVIDUALS = 100
+    NUM_RUNS = 10
+    K_UPPER_BOUND = len(set(gr.dsatur_coloring(common_graph))) + 10
+    K_LOWER_BOUND = parse_lower_bound(default=1)
+
+    func = partial(
+        run_program,
+        num_individuals=NUM_INDIVIDUALS,
+        num_runs=NUM_RUNS,
+        k_upper_bound=K_UPPER_BOUND,
+        k_lower_bound=K_LOWER_BOUND,
+    )
+
+    with mp.Pool(processes=NUM_TRIALS) as pool:
+        results = pool.map(
+            func,
+            range(NUM_TRIALS),
+        )
+
+    times = [result["time"] for result in results]
+    print("\n" + "=" * 50)
+    print(f"Mean Time: {np.mean(times):.2f}s")
+    print(f"Standard Deviation: {np.std(times):.2f}s")
+    print(f"Best Trial: {np.min(times):.2f}s | Worst Trial: {np.max(times):.2f}s")
+    best_Ks = [result["best_K"] for result in results]
+    print("\nSummary of results:")
+    for result in results:
+        print(
+            f"Trial {result['trial']}: Time = {result['time']:.2f} seconds, Best K = {result['best_K']}, Fitness = {result['best_fitness']}"
+        )
+
+    best_solution = min(results, key=lambda x: (x["best_K"], -x["best_fitness"]))
+    print(
+        f"\nMost accurate solution found in Trial {best_solution['trial']} with K={best_solution['best_K']} and fitness={best_solution['best_fitness']}"
+    )
+    print(f"Best solution coloring: {best_solution['best_solution']}")
