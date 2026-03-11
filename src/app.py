@@ -3,25 +3,15 @@ import matplotlib.pyplot as plt
 import pygad
 import numpy as np
 import networkx as nx
-import sys
 import multiprocessing as mp
 from functools import partial
-
-
-def parse_lower_bound(default=None):
-    try:
-        return int(sys.argv[2]) if len(sys.argv) > 2 else default
-    except ValueError:
-        print(
-            "Warning: Invalid lower bound provided. It should be an integer.",
-            file=sys.stderr,
-        )
-        return default
+from argParse import ArgumentParser
 
 
 # graph = nx.gnm_random_graph(n=10, m=20)
 # graph = nx.gnp_random_graph(n=10, p=0.3, directed=False)
-common_graph = gr.graph_from_dimacs(f"../data/{sys.argv[1]}.col")
+config = ArgumentParser()
+common_graph = gr.graph_from_dimacs(f"../data/{config.get_graph()}.col")
 
 # fitness represents the negative value of conflicts
 BEST_FITNESS = 0
@@ -57,7 +47,7 @@ def custom_mutation(offspring, ga_instance):
 
     conflicting_nodes_matrix = gr.get_per_node_conflicts(common_graph, offspring)
     batch_indices, vertex_indices = select_vertex_to_mutate_roulette(
-        conflicting_nodes_matrix, p_mutation=0.7
+        conflicting_nodes_matrix, p_mutation=config.get_p_mut()
     )
 
     valid_mutations = vertex_indices != -1
@@ -74,7 +64,7 @@ def custom_mutation(offspring, ga_instance):
 
 
 def random_mutation(offspring, ga_instance):
-    p_mutation = 0.3
+    p_mutation = config.get_p_mut()
 
     num_batches, num_vertices = offspring.shape
 
@@ -88,8 +78,13 @@ def random_mutation(offspring, ga_instance):
     return offspring
 
 
+# Uses random_sequential coloring as its heuristic
 def initial_population(
-    graph: nx.Graph, num_individuals, num_genes, num_colors, pct_heuristic=0.2
+    graph: nx.Graph,
+    num_individuals,
+    num_genes,
+    num_colors,
+    pct_heuristic=0.2,
 ):
 
     if pct_heuristic is None or pct_heuristic <= 0:
@@ -100,9 +95,9 @@ def initial_population(
 
     population = np.empty((num_individuals, num_genes), dtype=int)
 
-    # Heuristic-based individuals using DSATUR coloring
+    # Heuristic-based individuals using the specified coloring method
     for i in range(num_heuristic):
-        coloring = gr.dsatur_coloring(graph)
+        coloring = gr.random_sequential_coloring(graph)
         chromosome = np.array([coloring[i] for i in range(num_genes)])
 
         # clip potential color indices to fit within num_colors
@@ -198,7 +193,16 @@ def on_generation(ga_instance):
     print("Generated population:", ga_instance.population)
 
 
-def run_program(t_id, num_individuals, num_runs, k_upper_bound, k_lower_bound):
+def run_program(
+    t_id,
+    num_individuals,
+    num_runs,
+    k_upper_bound,
+    k_lower_bound,
+    mutation_strat,
+    crossover_strat,
+    pct_heuristic,
+):
     import time
 
     def print_w_tid(*args, **kwargs):
@@ -207,20 +211,8 @@ def run_program(t_id, num_individuals, num_runs, k_upper_bound, k_lower_bound):
     print(f"Running program with thread id: {t_id}")
     np.random.seed(int(time.time() * 1000) % 2**32 + t_id)
 
-    # NUM_COLORS = 2
-
-    # initial guess for number of colors
-    # K_UPPER_BOUND = common_graph.number_of_nodes() // 2
-
-    # upper bound on K from DSATUR heuristic, +1 because we want to try one less than that
-
     print(f"Using K_LOWER_BOUND={k_lower_bound} from command line argument")
 
-    # population = random_population(
-    #     num_individuals=NUM_INDIVIDUALS, num_colors=NUM_COLORS
-    # )
-
-    # visualize_population(population)
     print("Best objective (edges without conflicts) is:", BEST_FITNESS)
     print("number of nodes:", common_graph.number_of_nodes())
 
@@ -228,6 +220,7 @@ def run_program(t_id, num_individuals, num_runs, k_upper_bound, k_lower_bound):
     best_sol = None
 
     start_time = time.time()
+    generations = 0
     while True:
         success = False
         for r in range(num_runs):
@@ -250,10 +243,10 @@ def run_program(t_id, num_individuals, num_runs, k_upper_bound, k_lower_bound):
                 # on_generation=on_generation,  # callback on each generation
                 # MUTATION
                 # mutation_type=random_mutation,
-                mutation_type=random_mutation,
+                mutation_type=mutation_strat,
                 # CROSSOVER
                 # crossover_type="uniform",  # use uniform crossover
-                crossover_type="two_points",  # use our custom crossover
+                crossover_type=crossover_strat,  # use our custom crossover
                 parent_selection_type="tournament",  # use tournament selection
                 keep_parents=0,
                 keep_elitism=num_individuals // 10,  # top 10%
@@ -262,7 +255,7 @@ def run_program(t_id, num_individuals, num_runs, k_upper_bound, k_lower_bound):
                     num_individuals=num_individuals,
                     num_genes=common_graph.number_of_nodes(),
                     num_colors=best_K,
-                    pct_heuristic=0.2,  # 20% of the population is initialized with DSATUR heuristic
+                    pct_heuristic=pct_heuristic,
                 ),
             )
 
@@ -270,6 +263,9 @@ def run_program(t_id, num_individuals, num_runs, k_upper_bound, k_lower_bound):
             found_sol, found_sol_fitness, _ = ga.best_solution(
                 ga.last_generation_fitness
             )
+
+            generations += ga.generations_completed
+
             found_K = len(set(found_sol))
 
             if found_sol_fitness == BEST_FITNESS and found_K <= best_K:
@@ -305,6 +301,7 @@ def run_program(t_id, num_individuals, num_runs, k_upper_bound, k_lower_bound):
     return {
         "trial": t_id,
         "time": end_time - start_time,
+        "generations": generations,
         "best_K": best_K,
         "best_solution": best_sol,
         "best_fitness": fitness(best_sol) if best_sol is not None else None,
@@ -312,11 +309,13 @@ def run_program(t_id, num_individuals, num_runs, k_upper_bound, k_lower_bound):
 
 
 if __name__ == "__main__":
-    NUM_TRIALS = 1
-    NUM_INDIVIDUALS = 100
-    NUM_RUNS = 5
-    K_UPPER_BOUND = len(set(gr.dsatur_coloring(common_graph).values())) + 10
-    K_LOWER_BOUND = parse_lower_bound(default=1)
+
+    NUM_TRIALS = config.get_trials()
+    NUM_INDIVIDUALS = config.get_individuals()
+    NUM_RUNS = config.get_runs()
+    # K_UPPER_BOUND = len(set(gr.dsatur_coloring(common_graph).values())) + 10
+    K_UPPER_BOUND = common_graph.number_of_nodes() // 2
+    K_LOWER_BOUND = config.get_k_lower()
 
     func = partial(
         run_program,
@@ -324,6 +323,13 @@ if __name__ == "__main__":
         num_runs=NUM_RUNS,
         k_upper_bound=K_UPPER_BOUND,
         k_lower_bound=K_LOWER_BOUND,
+        mutation_strat=(
+            custom_mutation if config.get_mutation() == "custom" else random_mutation
+        ),
+        crossover_strat=(
+            custom_crossover if config.get_crossover() == "custom" else "uniform"
+        ),
+        pct_heuristic=config.get_pop_pct_heuristic(),
     )
 
     with mp.Pool(processes=NUM_TRIALS) as pool:
@@ -333,15 +339,20 @@ if __name__ == "__main__":
         )
 
     times = [result["time"] for result in results]
+    generations = [result["generations"] for result in results]
     print("\n" + "=" * 50)
-    print(f"Mean Time: {np.mean(times):.2f}s")
-    print(f"Standard Deviation: {np.std(times):.2f}s")
+    print(
+        f"Mean Time: {np.mean(times):.2f}s, Mean Generations: {np.mean(generations):.2f}"
+    )
+    print(
+        f"Standard Deviation: {np.std(times):.2f}s, {np.std(generations):.2f} generations"
+    )
     print(f"Best Trial: {np.min(times):.2f}s | Worst Trial: {np.max(times):.2f}s")
     best_Ks = [result["best_K"] for result in results]
     print("\nSummary of results:")
     for result in results:
         print(
-            f"Trial {result['trial']}: Time = {result['time']:.2f} seconds, Best K = {result['best_K']}, Fitness = {result['best_fitness']}"
+            f"Trial {result['trial']}: Time = {result['time']:.2f} seconds, Best K = {result['best_K']}, Fitness = {result['best_fitness']}, Generations = {result['generations']}"
         )
 
     best_solution = min(
