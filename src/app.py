@@ -7,7 +7,6 @@ import multiprocessing as mp
 from functools import partial
 from argParse import ArgumentParser
 
-
 # graph = nx.gnm_random_graph(n=10, m=20)
 # graph = nx.gnp_random_graph(n=10, p=0.3, directed=False)
 config = ArgumentParser()
@@ -22,43 +21,58 @@ def fitness(solution):
     return -gr.num_conflicts(common_graph, solution)[0]
 
 
-def select_vertex_to_mutate_roulette(conflicting_nodes_matrix, p_mutation):
+def select_vertices_to_mutate_roulette(conflicting_nodes_matrix, p_mutation):
     num_batches, num_vertices = conflicting_nodes_matrix.shape
-    spin = np.random.rand(num_batches, 1)
     row_totals = conflicting_nodes_matrix.sum(axis=1, keepdims=True)
+
+    # number of mutations for each row
+    num_mutations = np.random.binomial(num_vertices, p_mutation, size=num_batches)
+
+    num_mutations[row_totals.flatten() == 0] = 0  # if no conflicts, no mutations
+
+    total_mutations = num_mutations.sum()
+    if total_mutations == 0:
+        return np.array([], dtype=int), np.array([], dtype=int)  # no mutations needed
 
     # avoid division by zero (1 is safe because row_total is always integer)
     probabilities = conflicting_nodes_matrix / np.maximum(row_totals, 1)
-
     cumulative_probs = np.cumsum(probabilities, axis=1)
-    # > or >= does not matter in continuous domain
-    selection = (cumulative_probs > spin).argmax(axis=1)
 
-    # mark batches with no conflicts to skip mutation
-    can_mutate = np.random.rand(num_batches) < p_mutation
-    no_conflict_mask = row_totals.flatten() == 0
-    # if no conflicts or we decide not to mutate, mark with -1 to indicate no mutation
-    selection[no_conflict_mask | (~can_mutate)] = -1  # -1 indicates no mutation
+    batch_indices = np.repeat(np.arange(num_batches), num_mutations)
 
-    return np.arange(num_batches), selection
+    spins = np.random.rand(total_mutations, 1)
+
+    selections = (cumulative_probs[batch_indices] > spins).argmax(axis=1)
+
+    return batch_indices, selections
+
+    # # > or >= does not matter in continuous domain
+    # spin = np.random.rand(num_batches, 1)
+    # selection = (cumulative_probs > spin).argmax(axis=1)
+
+    # # mark batches with no conflicts to skip mutation
+    # can_mutate = np.random.rand(num_batches) < p_mutation
+    # # if no conflicts or we decide not to mutate, mark with -1 to indicate no mutation
+    # selection[(~can_mutate)] = -1  # -1 indicates no mutation
+
+    # return np.arange(num_batches), selection
 
 
 def custom_mutation(offspring, ga_instance):
 
     conflicting_nodes_matrix = gr.get_per_node_conflicts(common_graph, offspring)
-    batch_indices, vertex_indices = select_vertex_to_mutate_roulette(
+    active_rows, active_cols = select_vertices_to_mutate_roulette(
         conflicting_nodes_matrix, p_mutation=config.get_p_mut()
     )
 
-    valid_mutations = vertex_indices != -1
-    active_rows, active_cols = (
-        batch_indices[valid_mutations],
-        vertex_indices[valid_mutations],
-    )
+    # Only apply mutation if at least one vertex was selected
+    if len(active_rows) > 0:
+        available_colors = ga_instance.gene_space
+        # Pick random colors for all active nodes simultaneously
+        random_colors = np.random.choice(available_colors, size=len(active_rows))
 
-    available_colors = ga_instance.gene_space
-    random_colors = np.random.choice(available_colors, size=len(active_rows))
-    offspring[active_rows, active_cols] = random_colors
+        # Apply the mutations to the offspring array
+        offspring[active_rows, active_cols] = random_colors
 
     return offspring
 
@@ -162,6 +176,22 @@ def custom_crossover(parents, offspring_size, ga_instance):
             child[unassigned_mask] = leftover_colors
 
         offspring[i] = child
+
+    return offspring
+
+
+def uniform_crossover(parents, offspring_size, ga_instance):
+    p_cross = config.get_p_cross()
+    num_offspring = offspring_size[0]
+    offspring = np.empty(offspring_size, dtype=int)
+
+    for i in range(num_offspring):
+        parent1 = parents[i % parents.shape[0]]
+        parent2 = parents[(i + 1) % parents.shape[0]]
+
+        # with probability p_cross take gene from parent2, otherwise from parent1
+        mask = np.random.rand(parent1.size) < p_cross
+        offspring[i] = np.where(mask, parent2, parent1)
 
     return offspring
 
@@ -327,7 +357,9 @@ if __name__ == "__main__":
             custom_mutation if config.get_mutation() == "custom" else random_mutation
         ),
         crossover_strat=(
-            custom_crossover if config.get_crossover() == "custom" else "uniform"
+            custom_crossover
+            if config.get_crossover() == "custom"
+            else uniform_crossover
         ),
         pct_heuristic=config.get_pop_pct_heuristic(),
     )
