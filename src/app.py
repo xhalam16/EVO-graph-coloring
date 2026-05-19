@@ -223,23 +223,92 @@ def on_generation(ga_instance):
     print("Generated population:", ga_instance.population)
 
 
-def run_program(
-    t_id,
+def run_GA(
     num_individuals,
+    num_generations,
+    best_K,
+    mutation_strat,
+    crossover_strat,
+):
+    ga = pygad.GA(
+        # initial_population=population,  # use our custom random population
+        num_genes=common_graph.number_of_nodes(),  # chromosome length = number of vertices
+        sol_per_pop=num_individuals,  # population size
+        gene_type=int,  # genes are integers (color indices)
+        # gene_space=range(NUM_COLORS),  # possible gene values = color indices
+        gene_space=range(best_K),  # possible gene values = color indices
+        stop_criteria=f"reach_{BEST_FITNESS}",  # stop when we reach the best fitness
+        fitness_batch_size=1,  # evaluate fitness one by one
+        fitness_func=lambda ga_instance, solution, solution_idx: fitness(
+            solution
+        ),  # our custom fitness function
+        num_generations=num_generations,  # maximum number of generations
+        num_parents_mating=20,  # number of parents to mate
+        # on_stop=on_stop,  # callback when GA stops
+        # on_generation=on_generation,  # callback on each generation
+        # MUTATION
+        # mutation_type=random_mutation,
+        mutation_type=mutation_strat,
+        # CROSSOVER
+        # crossover_type="uniform",  # use uniform crossover
+        crossover_type=crossover_strat,  # use our custom crossover
+        parent_selection_type="tournament",  # use tournament selection
+        keep_parents=0,
+        keep_elitism=num_individuals // 10,  # top 10%
+        initial_population=initial_population(
+            graph=common_graph,
+            num_individuals=num_individuals,
+            num_genes=common_graph.number_of_nodes(),
+            num_colors=best_K,
+            pct_heuristic=None,
+        ),
+    )
+
+    ga.run()
+    found_sol, found_sol_fitness, _ = ga.best_solution(ga.last_generation_fitness)
+
+    return found_sol, found_sol_fitness, ga.generations_completed
+
+
+def _ga_worker(args):
+    """Wrapper function to unpack arguments and run the GA in a separate process."""
+    (
+        run_id,
+        num_individuals,
+        num_generations,
+        best_K,
+        mutation_strat,
+        crossover_strat,
+    ) = args
+
+    # You can print the thread/process ID here if print_w_tid supports it
+    print(f"Worker started: Trying K={best_K}, run {run_id}")
+
+    found_sol, found_sol_fitness, gen_completed = run_GA(
+        num_individuals=num_individuals,
+        num_generations=num_generations,
+        best_K=best_K,
+        mutation_strat=mutation_strat,
+        crossover_strat=crossover_strat,
+    )
+
+    return found_sol, found_sol_fitness, gen_completed
+
+
+def run_program(
+    num_individuals,
+    num_generations,
     num_runs,
     k_upper_bound,
     k_lower_bound,
     mutation_strat,
     crossover_strat,
-    pct_heuristic,
+    num_processes=mp.cpu_count(),
+    seed=42,
 ):
     import time
 
-    def print_w_tid(*args, **kwargs):
-        print(f"T{t_id}:", *args, **kwargs)
-
-    print(f"Running program with thread id: {t_id}")
-    np.random.seed(int(time.time() * 1000) % 2**32 + t_id)
+    np.random.seed(seed)
 
     print(f"Using K_LOWER_BOUND={k_lower_bound} from command line argument")
 
@@ -253,83 +322,64 @@ def run_program(
     generations = 0
     while True:
         success = False
-        for r in range(num_runs):
-            print_w_tid(f"Trying with K={best_K} colors, run {r + 1}/{num_runs}")
-            ga = pygad.GA(
-                # initial_population=population,  # use our custom random population
-                num_genes=common_graph.number_of_nodes(),  # chromosome length = number of vertices
-                sol_per_pop=num_individuals,  # population size
-                gene_type=int,  # genes are integers (color indices)
-                # gene_space=range(NUM_COLORS),  # possible gene values = color indices
-                gene_space=range(best_K),  # possible gene values = color indices
-                stop_criteria=f"reach_{BEST_FITNESS}",  # stop when we reach the best fitness
-                fitness_batch_size=1,  # evaluate fitness one by one
-                fitness_func=lambda ga_instance, solution, solution_idx: fitness(
-                    solution
-                ),  # our custom fitness function
-                num_generations=500,  # maximum number of generations
-                num_parents_mating=20,  # number of parents to mate
-                # on_stop=on_stop,  # callback when GA stops
-                # on_generation=on_generation,  # callback on each generation
-                # MUTATION
-                # mutation_type=random_mutation,
-                mutation_type=mutation_strat,
-                # CROSSOVER
-                # crossover_type="uniform",  # use uniform crossover
-                crossover_type=crossover_strat,  # use our custom crossover
-                parent_selection_type="tournament",  # use tournament selection
-                keep_parents=0,
-                keep_elitism=num_individuals // 10,  # top 10%
-                initial_population=initial_population(
-                    graph=common_graph,
-                    num_individuals=num_individuals,
-                    num_genes=common_graph.number_of_nodes(),
-                    num_colors=best_K,
-                    pct_heuristic=pct_heuristic,
-                ),
+
+        tasks = [
+            (
+                r + 1,
+                num_individuals,
+                num_generations,
+                best_K,
+                mutation_strat,
+                crossover_strat,
             )
+            for r in range(num_runs)
+        ]
 
-            ga.run()
-            found_sol, found_sol_fitness, _ = ga.best_solution(
-                ga.last_generation_fitness
-            )
+        pool = mp.Pool(processes=num_processes)
 
-            generations += ga.generations_completed
+        try:
+            for result in pool.imap_unordered(_ga_worker, tasks):
+                found_sol, found_sol_fitness, gen_completed = result
 
-            found_K = len(set(found_sol))
+                generations += gen_completed
+                found_K = len(set(found_sol))
 
-            if found_sol_fitness == BEST_FITNESS and found_K <= best_K:
-                best_K = found_K
-                best_sol = found_sol
-                success = True
-                print_w_tid(f"Found valid coloring with K={best_K} colors")
-                break  # stop trying with this K, try smaller K
+                # 4. Check if this specific run found a valid solution
+                if found_sol_fitness == BEST_FITNESS and found_K <= best_K:
+                    best_K = found_K
+                    best_sol = found_sol
+                    success = True
+                    print(f"Found valid coloring with K={best_K} colors")
+
+                    # 5. We found a solution! Terminate all other running background processes
+                    pool.terminate()
+                    break
+        finally:
+            pool.close()  # close the pool to new tasks
+            pool.join()  # wait for them to finish cleaning up
 
         if success:
 
             if best_K <= k_lower_bound:
-                print_w_tid(f"Reached known lower bound K={best_K}. Stopping.")
+                print(f"Reached known lower bound K={best_K}. Stopping.")
                 break  # reached known lower bound, stop searching for smaller K
 
             best_K -= 1  # try to find a solution with fewer colors
         else:
-            print_w_tid(f"No valid coloring found with K={best_K} colors. Stopping.")
+            print(f"No valid coloring found with K={best_K} colors. Stopping.")
             best_K += 1  # revert to last successful K
             break  # no solution found with this K, stop searching for smaller K
 
     print("-" * 50)
     end_time = time.time()
-    print_w_tid(f"Total time: {end_time - start_time:.2f} seconds")
+    print(f"Total time: {end_time - start_time:.2f} seconds")
     if best_sol is not None:
-        print_w_tid(f"Best K found: {best_K} with fitness {fitness(best_sol)}")
-        print_w_tid(f"Best solution (coloring): {best_sol}")
+        print(f"Best K found: {best_K} with fitness {fitness(best_sol)}")
+        print(f"Best solution (coloring): {best_sol}")
     else:
-        print_w_tid(
-            "No valid coloring found. Try increasing K_UPPER_BOUND or NUM_RUNS."
-        )
+        print("No valid coloring found. Try increasing K_UPPER_BOUND or NUM_RUNS.")
 
     return {
-        "trial": t_id,
         "time": end_time - start_time,
         "generations": generations,
         "best_K": best_K,
@@ -340,17 +390,16 @@ def run_program(
 
 if __name__ == "__main__":
 
-    NUM_TRIALS = config.get_trials()
     NUM_INDIVIDUALS = config.get_individuals()
     NUM_RUNS = config.get_runs()
     # K_UPPER_BOUND = len(set(gr.dsatur_coloring(common_graph).values())) + 10
     K_UPPER_BOUND = common_graph.number_of_nodes() // 2
     K_LOWER_BOUND = config.get_k_lower()
 
-    func = partial(
-        run_program,
+    results = run_program(
         num_individuals=NUM_INDIVIDUALS,
         num_runs=NUM_RUNS,
+        num_generations=config.get_gens(),
         k_upper_bound=K_UPPER_BOUND,
         k_lower_bound=K_LOWER_BOUND,
         mutation_strat=(
@@ -361,43 +410,8 @@ if __name__ == "__main__":
             if config.get_crossover() == "custom"
             else uniform_crossover
         ),
-        pct_heuristic=config.get_pop_pct_heuristic(),
+        num_processes=config.get_processes(),
     )
 
-    with mp.Pool(processes=NUM_TRIALS) as pool:
-        results = pool.map(
-            func,
-            range(NUM_TRIALS),
-        )
-
-    times = [result["time"] for result in results]
-    generations = [result["generations"] for result in results]
-    print("\n" + "=" * 50)
-    print(
-        f"Mean Time: {np.mean(times):.2f}s, Mean Generations: {np.mean(generations):.2f}"
-    )
-    print(
-        f"Standard Deviation: {np.std(times):.2f}s, {np.std(generations):.2f} generations"
-    )
-    print(f"Best Trial: {np.min(times):.2f}s | Worst Trial: {np.max(times):.2f}s")
-    best_Ks = [result["best_K"] for result in results]
-    print("\nSummary of results:")
-    for result in results:
-        print(
-            f"Trial {result['trial']}: Time = {result['time']:.2f} seconds, Best K = {result['best_K']}, Fitness = {result['best_fitness']}, Generations = {result['generations']}"
-        )
-
-    best_solution = min(
-        results,
-        key=lambda x: (
-            x["best_K"],
-            -x["best_fitness"] if x["best_fitness"] is not None else float("inf"),
-        ),
-    )
-    if best_solution["best_fitness"] is None:
-        print("\nNo valid coloring found in any trial.")
-    else:
-        print(
-            f"\nMost accurate solution found in Trial {best_solution['trial']} with K={best_solution['best_K']} and fitness={best_solution['best_fitness']}"
-        )
-        print(f"Best solution coloring: {best_solution['best_solution']}")
+    print("-" * 50)
+    print("Final results:", results)
