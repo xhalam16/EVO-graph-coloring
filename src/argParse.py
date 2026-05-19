@@ -12,11 +12,14 @@ class ArgumentParser:
 
     # --- Custom Validators ---
     @staticmethod
-    def _check_trials(value):
-        ivalue = int(value)
-        if ivalue <= 0 or ivalue > 10:
+    def _check_num_processes(value):
+        ivalue = ArgumentParser._check_positive_int(value)
+        import multiprocessing
+
+        max_cpu = multiprocessing.cpu_count()
+        if ivalue > max_cpu:
             raise argparse.ArgumentTypeError(
-                f"Trials must be between 1 and 10, got {ivalue}"
+                f"Number of processes cannot exceed the number of CPU cores ({max_cpu}), got {ivalue}"
             )
         return ivalue
 
@@ -41,12 +44,6 @@ class ArgumentParser:
     # --- Argument Setup ---
     def _setup_arguments(self):
         self._parser.add_argument(
-            "--trials",
-            type=self._check_trials,
-            default=1,
-            help="Number of trials (integer, 1 to 10)",
-        )
-        self._parser.add_argument(
             "--individuals",
             type=self._check_positive_int,
             default=100,
@@ -59,6 +56,18 @@ class ArgumentParser:
             help="Number of runs (positive integer)",
         )
         self._parser.add_argument(
+            "--gens",
+            type=self._check_positive_int,
+            default=1000,
+            help="Number of generations (positive integer)",
+        )
+        self._parser.add_argument(
+            "--processes",
+            type=self._check_num_processes,
+            default=1,
+            help="Number of processes for parallel execution (positive integer)",
+        )
+        self._parser.add_argument(
             "--k_lower",
             type=self._check_positive_int,
             default=1,
@@ -66,12 +75,6 @@ class ArgumentParser:
         )
         self._parser.add_argument(
             "--graph", type=str, required=True, help="Graph name or path (string)"
-        )
-        self._parser.add_argument(
-            "--pop_pct_heuristic",
-            type=self._check_probability,
-            default=0.0,
-            help="Population percentage heuristic (float between 0.0 and 1.0)",
         )
         self._parser.add_argument(
             "--mutation",
@@ -101,9 +104,6 @@ class ArgumentParser:
         )
 
     # --- Getter Methods ---
-    def get_trials(self):
-        return self._args.trials
-
     def get_individuals(self):
         return self._args.individuals
 
@@ -116,9 +116,6 @@ class ArgumentParser:
     def get_graph(self):
         return self._args.graph
 
-    def get_pop_pct_heuristic(self):
-        return self._args.pop_pct_heuristic
-
     def get_mutation(self):
         return self._args.mutation
 
@@ -130,3 +127,9 @@ class ArgumentParser:
 
     def get_p_cross(self):
         return self._args.p_cross
+
+    def get_gens(self):
+        return self._args.gens
+
+    def get_processes(self):
+        return self._args.processes
