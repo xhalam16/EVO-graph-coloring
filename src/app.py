@@ -1,11 +1,12 @@
+from crossover import CrossoverController
 import graph as gr
 import matplotlib.pyplot as plt
 import pygad
 import numpy as np
 import networkx as nx
 import multiprocessing as mp
-from functools import partial
 from argParse import ArgumentParser
+from mutation import MutationController
 
 # graph = nx.gnm_random_graph(n=10, m=20)
 # graph = nx.gnp_random_graph(n=10, p=0.3, directed=False)
@@ -19,77 +20,6 @@ BEST_FITNESS = 0
 def fitness(solution):
     # print(f"Evaluating solution with chromosome {solution}")
     return -gr.num_conflicts(common_graph, solution)[0]
-
-
-def select_vertices_to_mutate_roulette(conflicting_nodes_matrix, p_mutation):
-    num_batches, num_vertices = conflicting_nodes_matrix.shape
-    row_totals = conflicting_nodes_matrix.sum(axis=1, keepdims=True)
-
-    # number of mutations for each row
-    num_mutations = np.random.binomial(num_vertices, p_mutation, size=num_batches)
-
-    num_mutations[row_totals.flatten() == 0] = 0  # if no conflicts, no mutations
-
-    total_mutations = num_mutations.sum()
-    if total_mutations == 0:
-        return np.array([], dtype=int), np.array([], dtype=int)  # no mutations needed
-
-    # avoid division by zero (1 is safe because row_total is always integer)
-    probabilities = conflicting_nodes_matrix / np.maximum(row_totals, 1)
-    cumulative_probs = np.cumsum(probabilities, axis=1)
-
-    batch_indices = np.repeat(np.arange(num_batches), num_mutations)
-
-    spins = np.random.rand(total_mutations, 1)
-
-    selections = (cumulative_probs[batch_indices] > spins).argmax(axis=1)
-
-    return batch_indices, selections
-
-    # # > or >= does not matter in continuous domain
-    # spin = np.random.rand(num_batches, 1)
-    # selection = (cumulative_probs > spin).argmax(axis=1)
-
-    # # mark batches with no conflicts to skip mutation
-    # can_mutate = np.random.rand(num_batches) < p_mutation
-    # # if no conflicts or we decide not to mutate, mark with -1 to indicate no mutation
-    # selection[(~can_mutate)] = -1  # -1 indicates no mutation
-
-    # return np.arange(num_batches), selection
-
-
-def custom_mutation(offspring, ga_instance):
-
-    conflicting_nodes_matrix = gr.get_per_node_conflicts(common_graph, offspring)
-    active_rows, active_cols = select_vertices_to_mutate_roulette(
-        conflicting_nodes_matrix, p_mutation=config.get_p_mut()
-    )
-
-    # Only apply mutation if at least one vertex was selected
-    if len(active_rows) > 0:
-        available_colors = ga_instance.gene_space
-        # Pick random colors for all active nodes simultaneously
-        random_colors = np.random.choice(available_colors, size=len(active_rows))
-
-        # Apply the mutations to the offspring array
-        offspring[active_rows, active_cols] = random_colors
-
-    return offspring
-
-
-def random_mutation(offspring, ga_instance):
-    p_mutation = config.get_p_mut()
-
-    num_batches, num_vertices = offspring.shape
-
-    change_mask = np.random.rand(num_batches, num_vertices) < p_mutation
-
-    available_colors = ga_instance.gene_space
-    new_values = np.random.choice(available_colors, size=np.count_nonzero(change_mask))
-
-    offspring[change_mask] = new_values
-
-    return offspring
 
 
 # Uses random_sequential coloring as its heuristic
@@ -124,76 +54,6 @@ def initial_population(
     )
 
     return population
-
-
-def custom_crossover(parents, offspring_size, ga_instance):
-    num_offspring = offspring_size[0]
-    num_nodes = offspring_size[1]
-    offspring = np.empty(offspring_size, dtype=int)
-
-    for i in range(num_offspring):
-        # 1. Pick two parents (rotating through the pool)
-        p1 = parents[i % parents.shape[0]].copy()
-        p2 = parents[(i + 1) % parents.shape[0]].copy()
-
-        child = np.full(num_nodes, -1)  # -1 means unassigned
-        unassigned_mask = np.ones(num_nodes, dtype=bool)
-
-        # We try to fill the child using color classes from parents
-        # We'll alternate between Parent 1 and Parent 2
-        num_colors_to_extract = len(np.unique(p1))
-
-        for k in range(num_colors_to_extract):
-            current_parent = p1 if k % 2 == 0 else p2
-
-            # Find the largest color class in the current parent
-            # only considering nodes that haven't been assigned to the child yet
-            remaining_nodes_colors = current_parent[unassigned_mask]
-
-            if len(remaining_nodes_colors) == 0:
-                break
-
-            # Find which color ID appears most often in the unassigned set
-            colors, counts = np.unique(remaining_nodes_colors, return_counts=True)
-            best_color = colors[np.argmax(counts)]
-
-            # Identify which nodes in the parent have that color
-            color_class_mask = (current_parent == best_color) & unassigned_mask
-
-            # Assign those nodes to the child using the index 'k' as the new color
-            child[color_class_mask] = k
-
-            # Update the mask: these nodes are no longer unassigned
-            unassigned_mask[color_class_mask] = False
-
-        # 2. Handle "The Leftovers"
-        # If any nodes are still unassigned, give them a random existing color
-        # or a brand new one to ensure the child is a valid individual
-        if np.any(unassigned_mask):
-            leftover_colors = np.random.randint(
-                0, num_colors_to_extract, size=np.sum(unassigned_mask)
-            )
-            child[unassigned_mask] = leftover_colors
-
-        offspring[i] = child
-
-    return offspring
-
-
-def uniform_crossover(parents, offspring_size, ga_instance):
-    p_cross = config.get_p_cross()
-    num_offspring = offspring_size[0]
-    offspring = np.empty(offspring_size, dtype=int)
-
-    for i in range(num_offspring):
-        parent1 = parents[i % parents.shape[0]]
-        parent2 = parents[(i + 1) % parents.shape[0]]
-
-        # with probability p_cross take gene from parent2, otherwise from parent1
-        mask = np.random.rand(parent1.size) < p_cross
-        offspring[i] = np.where(mask, parent2, parent1)
-
-    return offspring
 
 
 # Note: this wasn't performing well compared to built-in tournament, so its here only for reference
@@ -396,6 +256,9 @@ if __name__ == "__main__":
     K_UPPER_BOUND = common_graph.number_of_nodes() // 2
     K_LOWER_BOUND = config.get_k_lower()
 
+    MC = MutationController(graph=common_graph, p_mutation=config.get_p_mut())
+    CC = CrossoverController(graph=common_graph, p_crossover=config.get_p_cross())
+
     results = run_program(
         num_individuals=NUM_INDIVIDUALS,
         num_runs=NUM_RUNS,
@@ -403,12 +266,14 @@ if __name__ == "__main__":
         k_upper_bound=K_UPPER_BOUND,
         k_lower_bound=K_LOWER_BOUND,
         mutation_strat=(
-            custom_mutation if config.get_mutation() == "custom" else random_mutation
+            MC.custom_mutation
+            if config.get_mutation() == "custom"
+            else MC.random_mutation
         ),
         crossover_strat=(
-            custom_crossover
+            CC.custom_crossover
             if config.get_crossover() == "custom"
-            else uniform_crossover
+            else CC.uniform_crossover
         ),
         num_processes=config.get_processes(),
     )
