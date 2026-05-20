@@ -22,6 +22,8 @@ def relative(path):
 
 config = ArgumentParser()
 common_graph = gr.graph_from_dimacs(relative(f"../data/{config.get_graph()}.col"))
+degrees = gr.get_degrees(common_graph)
+normalized_degrees = 1 + (degrees / degrees.max())
 
 # fitness represents the negative value of conflicts
 BEST_FITNESS = 0
@@ -29,41 +31,10 @@ BEST_FITNESS = 0
 
 def fitness(solution):
     # print(f"Evaluating solution with chromosome {solution}")
-    return -gr.num_conflicts(common_graph, solution)[0]
-
-
-# Uses random_sequential coloring as its heuristic
-def initial_population(
-    graph: nx.Graph,
-    num_individuals,
-    num_genes,
-    num_colors,
-    pct_heuristic=0.2,
-):
-
-    if pct_heuristic is None or pct_heuristic <= 0:
-        return None
-
-    num_heuristic = int(num_individuals * pct_heuristic)
-    num_random = num_individuals - num_heuristic
-
-    population = np.empty((num_individuals, num_genes), dtype=int)
-
-    # Heuristic-based individuals using the specified coloring method
-    for i in range(num_heuristic):
-        coloring = gr.random_sequential_coloring(graph)
-        chromosome = np.array([coloring[i] for i in range(num_genes)])
-
-        # clip potential color indices to fit within num_colors
-        chromosome = np.mod(chromosome, num_colors)
-        population[i] = chromosome
-
-    # Random individuals
-    population[num_heuristic:] = np.random.randint(
-        0, num_colors, size=(num_random, num_genes), dtype=int
-    )
-
-    return population
+    # return -gr.num_conflicts(common_graph, solution)[0]
+    conflicts = gr.get_per_node_conflicts(common_graph, solution)[0]
+    weighted_conflicts = np.sum(conflicts * normalized_degrees)
+    return -weighted_conflicts
 
 
 # Note: this wasn't performing well compared to built-in tournament, so its here only for reference
@@ -125,13 +96,7 @@ def run_GA(
         parent_selection_type="tournament",  # use tournament selection
         keep_parents=0,
         keep_elitism=num_individuals // 10,  # top 10%
-        initial_population=initial_population(
-            graph=common_graph,
-            num_individuals=num_individuals,
-            num_genes=common_graph.number_of_nodes(),
-            num_colors=best_K,
-            pct_heuristic=None,
-        ),
+        initial_population=None,  # random population
     )
 
     ga.run()
@@ -174,6 +139,7 @@ def _ga_worker(args):
     )
 
     # Return a dictionary for easy parsing
+    print(f"Run {run_id} for K={best_K} completed with fitness {found_sol_fitness}.")
     return {
         "sol": found_sol,
         "fitness": found_sol_fitness,
@@ -282,6 +248,7 @@ def run_program(
 if __name__ == "__main__":
 
     NUM_INDIVIDUALS = config.get_individuals()
+    NUM_GENERATIONS = config.get_gens()
     NUM_RUNS = config.get_runs()
     # K_UPPER_BOUND = len(set(gr.dsatur_coloring(common_graph).values())) + 10
     K_UPPER_BOUND = common_graph.number_of_nodes() // 2
@@ -301,7 +268,7 @@ if __name__ == "__main__":
     results = run_program(
         num_individuals=NUM_INDIVIDUALS,
         num_runs=NUM_RUNS,
-        num_generations=config.get_gens(),
+        num_generations=NUM_GENERATIONS,
         k_upper_bound=K_UPPER_BOUND,
         k_lower_bound=K_LOWER_BOUND,
         mutation_strat=(
@@ -328,7 +295,7 @@ if __name__ == "__main__":
 
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
-        params = f"pop{config.get_individuals()}_gens{config.get_gens()}_pmut{config.get_p_mut()}_pcross{config.get_p_cross()}_mut{config.get_mutation()}_cross{config.get_crossover()}_seed{config.get_seed()}"
+        params = f"pop{NUM_INDIVIDUALS}_gens{NUM_GENERATIONS}_pmut{config.get_p_mut()}_pcross{config.get_p_cross()}_mut{config.get_mutation()}_cross{config.get_crossover()}_seed{SEED}"
         return f"{base}_{params}_{timestamp}.npz"
 
     fname = relative("../results/" + construct_fname(config.get_graph()))
@@ -336,5 +303,4 @@ if __name__ == "__main__":
 
     results = stats.load_statistics(fname)
 
-    print("Loaded results from file:", results)
     stats.visualize_ga_results(results, best_fitness_target=BEST_FITNESS)

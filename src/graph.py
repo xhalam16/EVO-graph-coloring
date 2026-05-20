@@ -76,5 +76,31 @@ def num_conflicts(graph: nx.Graph, colorsBatch):
 def randomize_colors(graph: nx.Graph, n):
     return np.random.randint(0, n, size=graph.number_of_nodes(), dtype=int)
 
-def dsatur_coloring(graph: nx.Graph):
-    return nx.greedy_color(graph, strategy="DSATUR").values()
+
+def get_per_node_conflicts(graph: nx.Graph, colors):
+    colors = np.atleast_2d(colors)
+    adjacency_matrix = nx.to_numpy_array(graph, dtype=int)
+    same_color_matrix = (colors[:, :, None] == colors[:, None, :]).astype(int)
+    conflict_matrix = adjacency_matrix * same_color_matrix
+    return np.sum(conflict_matrix, axis=1)
+
+
+def get_degrees(graph: nx.Graph):
+    return np.array([degree for _, degree in graph.degree()])
+
+
+if __name__ == "__main__":
+    graph = nx.gnm_random_graph(n=3, m=2, seed=42, directed=False)
+    random_chromosome = randomize_colors(graph, n=2)
+    print("Random chromosome:", random_chromosome)
+    print("Number of conflicts:", num_conflicts(graph, random_chromosome))
+    print("Per-vertex conflicts:", get_per_node_conflicts(graph, random_chromosome))
+    print("Degrees:", get_degrees(graph))
+    degrees = get_degrees(graph)
+    weights = 1 + (degrees / degrees.max())
+    print("Weights based on degree:", weights)
+    print(
+        "Weighted sum of conflicts:",
+        np.sum(get_per_node_conflicts(graph, random_chromosome)[0] * weights),
+    )
+    visualize_cgraph(graph, random_chromosome)
