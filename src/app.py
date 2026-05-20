@@ -1,3 +1,5 @@
+import time
+
 from crossover import CrossoverController
 import graph as gr
 import matplotlib.pyplot as plt
@@ -7,11 +9,19 @@ import networkx as nx
 import multiprocessing as mp
 from argParse import ArgumentParser
 from mutation import MutationController
+import stats
+
 
 # graph = nx.gnm_random_graph(n=10, m=20)
 # graph = nx.gnp_random_graph(n=10, p=0.3, directed=False)
+def relative(path):
+    import os
+
+    return os.path.join(os.path.dirname(__file__), path)
+
+
 config = ArgumentParser()
-common_graph = gr.graph_from_dimacs(f"../data/{config.get_graph()}.col")
+common_graph = gr.graph_from_dimacs(relative(f"../data/{config.get_graph()}.col"))
 
 # fitness represents the negative value of conflicts
 BEST_FITNESS = 0
@@ -126,33 +136,40 @@ def run_GA(
 
     ga.run()
     found_sol, found_sol_fitness, _ = ga.best_solution(ga.last_generation_fitness)
+    fitness_history = ga.best_solutions_fitness
+    evaluations_count = ga.generations_completed * num_individuals
 
-    return found_sol, found_sol_fitness, ga.generations_completed
+    return (
+        found_sol,
+        found_sol_fitness,
+        ga.generations_completed,
+        fitness_history,
+        evaluations_count,
+    )
 
 
 def _ga_worker(args):
-    """Wrapper function to unpack arguments and run the GA in a separate process."""
-    (
-        run_id,
-        num_individuals,
-        num_generations,
-        best_K,
-        mutation_strat,
-        crossover_strat,
-    ) = args
+    run_id, num_individuals, max_gens, best_K, mutation_strat, crossover_strat = args
 
-    # You can print the thread/process ID here if print_w_tid supports it
-    print(f"Worker started: Trying K={best_K}, run {run_id}")
-
-    found_sol, found_sol_fitness, gen_completed = run_GA(
+    # run_GA needs to be updated to return 'fitness_history' and 'evaluations_count'
+    # evaluations_count = generations * num_individuals (usually)
+    found_sol, found_sol_fitness, gen_completed, fitness_history, evals_done = run_GA(
         num_individuals=num_individuals,
-        num_generations=num_generations,
+        num_generations=max_gens,
         best_K=best_K,
         mutation_strat=mutation_strat,
         crossover_strat=crossover_strat,
     )
 
-    return found_sol, found_sol_fitness, gen_completed
+    # Return a dictionary for easy parsing
+    return {
+        "sol": found_sol,
+        "fitness": found_sol_fitness,
+        "gens": gen_completed,
+        "evals": evals_done,
+        "history": fitness_history,  # List of best fitness per generation
+        "k": best_K,
+    }
 
 
 def run_program(
@@ -179,9 +196,11 @@ def run_program(
     best_sol = None
 
     start_time = time.time()
-    generations = 0
+    results_log = {}  # {K: {"best_fitness": ..., "generations": ..., "time": ...} }
     while True:
+        print(f"\n--- Testing K = {best_K} ---")
         success = False
+        results_log[best_K] = []
 
         tasks = [
             (
@@ -199,20 +218,23 @@ def run_program(
 
         try:
             for result in pool.imap_unordered(_ga_worker, tasks):
-                found_sol, found_sol_fitness, gen_completed = result
+                results_log[best_K].append(result)
 
-                generations += gen_completed
+                found_sol = result["sol"]
+                found_sol_fitness = result["fitness"]
+
                 found_K = len(set(found_sol))
 
                 # 4. Check if this specific run found a valid solution
                 if found_sol_fitness == BEST_FITNESS and found_K <= best_K:
-                    best_K = found_K
-                    best_sol = found_sol
-                    success = True
-                    print(f"Found valid coloring with K={best_K} colors")
+                    if not success:  # Only trigger once per K level
+                        best_K = found_K
+                        best_sol = found_sol
+                        success = True
+                        print(f"Found valid coloring with K={best_K} colors")
 
-                    # 5. We found a solution! Terminate all other running background processes
-                    pool.terminate()
+                        # 5. We found a solution! Terminate all other running background processes
+                        pool.terminate()
                     break
         finally:
             pool.close()  # close the pool to new tasks
@@ -239,13 +261,7 @@ def run_program(
     else:
         print("No valid coloring found. Try increasing K_UPPER_BOUND or NUM_RUNS.")
 
-    return {
-        "time": end_time - start_time,
-        "generations": generations,
-        "best_K": best_K,
-        "best_solution": best_sol,
-        "best_fitness": fitness(best_sol) if best_sol is not None else None,
-    }
+    return results_log
 
 
 if __name__ == "__main__":
@@ -279,4 +295,20 @@ if __name__ == "__main__":
     )
 
     print("-" * 50)
-    print("Final results:", results)
+    # print("Final results:", results)
+
+    # save to file
+    def construct_fname(base):
+        from datetime import datetime
+
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+        params = f"pop{config.get_individuals()}_gens{config.get_gens()}_pmut{config.get_p_mut()}_pcross{config.get_p_cross()}_mut{config.get_mutation()}_cross{config.get_crossover()}"
+        return f"{base}_{params}_{timestamp}.npz"
+
+    fname = relative("../results/" + construct_fname(config.get_graph()))
+    stats.save_statistics(results, fname)
+
+    results = stats.load_statistics(fname)
+
+    print("Loaded results from file:", results)
