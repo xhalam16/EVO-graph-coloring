@@ -293,6 +293,7 @@ if __name__ == "__main__":
         else np.random.randint(0, 1000)
     )
     print(f"Using SEED={SEED}")
+    print(f"Running in statistical mode: {config.is_statistical_mode()}")
 
     MC = MutationController(graph=common_graph, p_mutation=config.get_p_mut())
     CC = CrossoverController(graph=common_graph, p_crossover=config.get_p_cross())
@@ -314,7 +315,7 @@ if __name__ == "__main__":
             else CC.uniform_crossover
         ),
         num_processes=config.get_processes(),
-        early_stopping=True,
+        early_stopping=not config.is_statistical_mode(),
         seed=SEED,
     )
 

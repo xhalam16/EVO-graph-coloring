@@ -108,6 +108,11 @@ class ArgumentParser:
             default=None,
             help="Random seed for reproducibility (integer)",
         )
+        self._parser.add_argument(
+            "--statistical",
+            action="store_true",
+            help="Enable statistical mode, resulting in runs NOT being stopped early for specific K value",
+        )
 
     # --- Getter Methods ---
     def get_individuals(self):
@@ -142,3 +147,6 @@ class ArgumentParser:
 
     def get_seed(self):
         return self._args.seed
+
+    def is_statistical_mode(self):
+        return self._args.statistical
