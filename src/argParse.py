@@ -102,6 +102,12 @@ class ArgumentParser:
             required=True,
             help="Crossover probability (float between 0.0 and 1.0)",
         )
+        self._parser.add_argument(
+            "--seed",
+            type=int,
+            default=None,
+            help="Random seed for reproducibility (integer)",
+        )
 
     # --- Getter Methods ---
     def get_individuals(self):
@@ -133,3 +139,6 @@ class ArgumentParser:
 
     def get_processes(self):
         return self._args.processes
+
+    def get_seed(self):
+        return self._args.seed

@@ -149,7 +149,19 @@ def run_GA(
 
 
 def _ga_worker(args):
-    run_id, num_individuals, max_gens, best_K, mutation_strat, crossover_strat = args
+    (
+        run_id,
+        num_individuals,
+        max_gens,
+        best_K,
+        mutation_strat,
+        crossover_strat,
+        base_seed,
+    ) = args
+
+    # Create a unique seed for each run
+    seed = (base_seed * 1_000_000) + (best_K * 1000) + run_id
+    np.random.seed(seed)
 
     # run_GA needs to be updated to return 'fitness_history' and 'evaluations_count'
     # evaluations_count = generations * num_individuals (usually)
@@ -211,6 +223,7 @@ def run_program(
                 best_K,
                 mutation_strat,
                 crossover_strat,
+                seed,
             )
             for r in range(num_runs)
         ]
@@ -274,6 +287,13 @@ if __name__ == "__main__":
     K_UPPER_BOUND = common_graph.number_of_nodes() // 2
     K_LOWER_BOUND = config.get_k_lower()
 
+    SEED = (
+        config.get_seed()
+        if config.get_seed() is not None
+        else np.random.randint(0, 1000)
+    )
+    print(f"Using SEED={SEED}")
+
     MC = MutationController(graph=common_graph, p_mutation=config.get_p_mut())
     CC = CrossoverController(graph=common_graph, p_crossover=config.get_p_cross())
 
@@ -295,6 +315,7 @@ if __name__ == "__main__":
         ),
         num_processes=config.get_processes(),
         early_stopping=True,
+        seed=SEED,
     )
 
     print("-" * 50)
