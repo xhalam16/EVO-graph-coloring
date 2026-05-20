@@ -328,7 +328,7 @@ if __name__ == "__main__":
 
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
-        params = f"pop{config.get_individuals()}_gens{config.get_gens()}_pmut{config.get_p_mut()}_pcross{config.get_p_cross()}_mut{config.get_mutation()}_cross{config.get_crossover()}"
+        params = f"pop{config.get_individuals()}_gens{config.get_gens()}_pmut{config.get_p_mut()}_pcross{config.get_p_cross()}_mut{config.get_mutation()}_cross{config.get_crossover()}_seed{config.get_seed()}"
         return f"{base}_{params}_{timestamp}.npz"
 
     fname = relative("../results/" + construct_fname(config.get_graph()))
