@@ -182,6 +182,7 @@ def run_program(
     crossover_strat,
     num_processes=mp.cpu_count(),
     seed=42,
+    early_stopping=True,
 ):
     import time
 
@@ -196,7 +197,7 @@ def run_program(
     best_sol = None
 
     start_time = time.time()
-    results_log = {}  # {K: {"best_fitness": ..., "generations": ..., "time": ...} }
+    results_log = {}  # {K: [{"best_fitness": ..., "generations": ..., "time": ...}] }
     while True:
         print(f"\n--- Testing K = {best_K} ---")
         success = False
@@ -225,17 +226,18 @@ def run_program(
 
                 found_K = len(set(found_sol))
 
-                # 4. Check if this specific run found a valid solution
+                # Check if this specific run found a valid solution
                 if found_sol_fitness == BEST_FITNESS and found_K <= best_K:
-                    if not success:  # Only trigger once per K level
-                        best_K = found_K
-                        best_sol = found_sol
+                    # we found a solution, but we DO NOT terminate the pool
+                    if not success:
                         success = True
-                        print(f"Found valid coloring with K={best_K} colors")
+                        best_sol = result["sol"]
+                        print(f"Run succeeded with K={best_K}!")
 
-                        # 5. We found a solution! Terminate all other running background processes
+                    if early_stopping:
+                        print(f"Early stopping for K={best_K} triggered")
                         pool.terminate()
-                    break
+                        break
         finally:
             pool.close()  # close the pool to new tasks
             pool.join()  # wait for them to finish cleaning up
@@ -292,6 +294,7 @@ if __name__ == "__main__":
             else CC.uniform_crossover
         ),
         num_processes=config.get_processes(),
+        early_stopping=True,
     )
 
     print("-" * 50)
@@ -312,3 +315,4 @@ if __name__ == "__main__":
     results = stats.load_statistics(fname)
 
     print("Loaded results from file:", results)
+    stats.visualize_ga_results(results, best_fitness_target=BEST_FITNESS)
