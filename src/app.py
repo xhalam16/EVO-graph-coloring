@@ -300,6 +300,7 @@ if __name__ == "__main__":
 
     fname = relative("../results/" + construct_fname(config.get_graph()))
     stats.save_statistics(results, fname)
+    print(f"Results saved to {fname}")
 
     results = stats.load_statistics(fname)
 
