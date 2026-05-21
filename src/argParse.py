@@ -9,6 +9,7 @@ class ArgumentParser:
         )
         self._setup_arguments()
         self._args = self._parser.parse_args()
+        self.validate_arguments()
 
     # --- Custom Validators ---
     @staticmethod
@@ -74,6 +75,13 @@ class ArgumentParser:
             help="K lower bound (positive integer)",
         )
         self._parser.add_argument(
+            "--k_upper",
+            type=self._check_positive_int,
+            default=None,
+            help="K upper bound (positive integer)",
+            required=False,
+        )
+        self._parser.add_argument(
             "--graph", type=str, required=True, help="Graph name or path (string)"
         )
         self._parser.add_argument(
@@ -115,6 +123,12 @@ class ArgumentParser:
         )
 
     # --- Getter Methods ---
+    def validate_arguments(self):
+        if self._args.k_upper is not None and self._args.k_upper < self._args.k_lower:
+            raise argparse.ArgumentTypeError(
+                f"K upper bound ({self._args.k_upper}) cannot be less than K lower bound ({self._args.k_lower})"
+            )
+
     def get_individuals(self):
         return self._args.individuals
 
@@ -150,3 +164,6 @@ class ArgumentParser:
 
     def is_statistical_mode(self):
         return self._args.statistical
+
+    def get_k_upper(self):
+        return self._args.k_upper

@@ -251,7 +251,12 @@ if __name__ == "__main__":
     NUM_GENERATIONS = config.get_gens()
     NUM_RUNS = config.get_runs()
     # K_UPPER_BOUND = len(set(gr.dsatur_coloring(common_graph).values())) + 10
-    K_UPPER_BOUND = common_graph.number_of_nodes() // 2
+    # K_UPPER_BOUND = common_graph.number_of_nodes() // 2
+    K_UPPER_BOUND = (
+        config.get_k_upper()
+        if config.get_k_upper() is not None
+        else common_graph.number_of_nodes() // 2
+    )
     K_LOWER_BOUND = config.get_k_lower()
 
     SEED = (
