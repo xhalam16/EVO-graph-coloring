@@ -166,6 +166,23 @@ def run_program(
 
     np.random.seed(seed)
 
+    print(f"""
+        Starting GA on graph '{config.get_graph()}' with parameters:
+        - NUM_INDIVIDUALS: {num_individuals}
+        - NUM_GENERATIONS: {num_generations}
+        - NUM_RUNS: {num_runs}
+        - K_UPPER_BOUND: {k_upper_bound}
+        - K_LOWER_BOUND: {k_lower_bound}
+        - Mutation Strategy: {mutation_strat.__name__}
+        - Crossover Strategy: {crossover_strat.__name__}
+        - NUM_PROCESSES: {num_processes}
+        - SEED: {seed}
+        - Statistical Mode: {not early_stopping}
+        - P-MUT: {config.get_p_mut()}
+        - P-CROSS: {config.get_p_cross()} 
+        using {config.get_processes()} parallel processes
+    """)
+
     print(f"Using K_LOWER_BOUND={k_lower_bound} from command line argument")
 
     print("Best objective (edges without conflicts) is:", BEST_FITNESS)
@@ -250,8 +267,6 @@ if __name__ == "__main__":
     NUM_INDIVIDUALS = config.get_individuals()
     NUM_GENERATIONS = config.get_gens()
     NUM_RUNS = config.get_runs()
-    # K_UPPER_BOUND = len(set(gr.dsatur_coloring(common_graph).values())) + 10
-    # K_UPPER_BOUND = common_graph.number_of_nodes() // 2
     K_UPPER_BOUND = (
         config.get_k_upper()
         if config.get_k_upper() is not None
@@ -264,8 +279,6 @@ if __name__ == "__main__":
         if config.get_seed() is not None
         else np.random.randint(0, 1000)
     )
-    print(f"Using SEED={SEED}")
-    print(f"Running in statistical mode: {config.is_statistical_mode()}")
 
     MC = MutationController(graph=common_graph, p_mutation=config.get_p_mut())
     CC = CrossoverController(graph=common_graph, p_crossover=config.get_p_cross())
