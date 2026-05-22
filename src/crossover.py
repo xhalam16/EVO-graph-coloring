@@ -62,14 +62,18 @@ class CrossoverController:
     def uniform_crossover(self, parents, offspring_size, ga_instance):
         p_cross = self.p_crossover
         num_offspring = offspring_size[0]
-        offspring = np.empty(offspring_size, dtype=int)
+        num_genes = offspring_size[1]
 
-        for i in range(num_offspring):
-            parent1 = parents[i % parents.shape[0]]
-            parent2 = parents[(i + 1) % parents.shape[0]]
+        # Create arrays of indices for parent 1 and parent 2
+        idx1 = np.arange(num_offspring) % parents.shape[0]
+        idx2 = (np.arange(num_offspring) + 1) % parents.shape[0]
 
-            # with probability p_cross take gene from parent2, otherwise from parent1
-            mask = np.random.rand(parent1.size) < p_cross
-            offspring[i] = np.where(mask, parent2, parent1)
+        p1_genes = parents[idx1]
+        p2_genes = parents[idx2]
+
+        mask = np.random.rand(num_offspring, num_genes) < p_cross
+
+        # Build the offspring matrix
+        offspring = np.where(mask, p2_genes, p1_genes)
 
         return offspring

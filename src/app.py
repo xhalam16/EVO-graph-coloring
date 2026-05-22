@@ -20,6 +20,10 @@ def relative(path):
     return os.path.join(os.path.dirname(__file__), path)
 
 
+def fprint(*args, **kwargs):
+    print(*args, **kwargs, flush=True)
+
+
 config = ArgumentParser()
 common_graph = gr.graph_from_dimacs(relative(f"../data/{config.get_graph()}.col"))
 degrees = gr.get_degrees(common_graph)
@@ -29,12 +33,19 @@ normalized_degrees = 1 + (degrees / degrees.max())
 BEST_FITNESS = 0
 
 
+edges = np.array(common_graph.edges())
+edge_u = edges[:, 0]
+edge_v = edges[:, 1]
+
+# Pre-calculate penalties
+edge_penalties = normalized_degrees[edge_u] + normalized_degrees[edge_v]
+
+
 def fitness(solution):
-    # print(f"Evaluating solution with chromosome {solution}")
-    # return -gr.num_conflicts(common_graph, solution)[0]
-    conflicts = gr.get_per_node_conflicts(common_graph, solution)[0]
-    weighted_conflicts = np.sum(conflicts * normalized_degrees)
-    return -weighted_conflicts
+    is_conflict = solution[edge_u] == solution[edge_v]
+
+    # Multiply the boolean mask by the penalties and sum
+    return -np.sum(is_conflict * edge_penalties)
 
 
 # Note: this wasn't performing well compared to built-in tournament, so its here only for reference
@@ -57,11 +68,11 @@ def custom_parent_selection(fitness, num_parents, ga_instance):
 
 
 def on_stop(ga_instance, values):
-    print("GA stopped. Values:", values)
+    fprint("GA stopped. Values:", values)
 
 
 def on_generation(ga_instance):
-    print("Generated population:", ga_instance.population)
+    fprint("Generated population:", ga_instance.population)
 
 
 def run_GA(
@@ -139,7 +150,7 @@ def _ga_worker(args):
     )
 
     # Return a dictionary for easy parsing
-    print(f"Run {run_id} for K={best_K} completed with fitness {found_sol_fitness}.")
+    fprint(f"Run {run_id} for K={best_K} completed with fitness {found_sol_fitness}.")
     return {
         "sol": found_sol,
         "fitness": found_sol_fitness,
@@ -166,7 +177,7 @@ def run_program(
 
     np.random.seed(seed)
 
-    print(f"""
+    fprint(f"""
         Starting GA on graph '{config.get_graph()}' with parameters:
         - NUM_INDIVIDUALS: {num_individuals}
         - NUM_GENERATIONS: {num_generations}
@@ -183,10 +194,10 @@ def run_program(
         using {config.get_processes()} parallel processes
     """)
 
-    print(f"Using K_LOWER_BOUND={k_lower_bound} from command line argument")
+    fprint(f"Using K_LOWER_BOUND={k_lower_bound} from command line argument")
 
-    print("Best objective (edges without conflicts) is:", BEST_FITNESS)
-    print("number of nodes:", common_graph.number_of_nodes())
+    fprint("Best objective (edges without conflicts) is:", BEST_FITNESS)
+    fprint("number of nodes:", common_graph.number_of_nodes())
 
     best_K = k_upper_bound
     best_sol = None
@@ -194,7 +205,7 @@ def run_program(
     start_time = time.time()
     results_log = {}  # {K: [{"best_fitness": ..., "generations": ..., "time": ...}] }
     while True:
-        print(f"\n--- Testing K = {best_K} ---")
+        fprint(f"\n--- Testing K = {best_K} ---")
         success = False
         results_log[best_K] = []
 
@@ -215,6 +226,7 @@ def run_program(
 
         try:
             for result in pool.imap_unordered(_ga_worker, tasks):
+
                 results_log[best_K].append(result)
 
                 found_sol = result["sol"]
@@ -228,10 +240,10 @@ def run_program(
                     if not success:
                         success = True
                         best_sol = result["sol"]
-                        print(f"Run succeeded with K={best_K}!")
+                        fprint(f"Run succeeded with K={best_K}!")
 
                     if early_stopping:
-                        print(f"Early stopping for K={best_K} triggered")
+                        fprint(f"Early stopping for K={best_K} triggered")
                         pool.terminate()
                         break
         finally:
@@ -241,29 +253,30 @@ def run_program(
         if success:
 
             if best_K <= k_lower_bound:
-                print(f"Reached known lower bound K={best_K}. Stopping.")
+                fprint(f"Reached known lower bound K={best_K}. Stopping.")
                 break  # reached known lower bound, stop searching for smaller K
 
             best_K -= 1  # try to find a solution with fewer colors
         else:
-            print(f"No valid coloring found with K={best_K} colors. Stopping.")
+            fprint(f"No valid coloring found with K={best_K} colors. Stopping.")
             best_K += 1  # revert to last successful K
             break  # no solution found with this K, stop searching for smaller K
 
-    print("-" * 50)
+    fprint("-" * 50)
     end_time = time.time()
-    print(f"Total time: {end_time - start_time:.2f} seconds")
+    fprint(f"Total time: {end_time - start_time:.2f} seconds")
     if best_sol is not None:
-        print(f"Best K found: {best_K} with fitness {fitness(best_sol)}")
-        print(f"Best solution (coloring): {best_sol}")
+        fprint(f"Best K found: {best_K} with fitness {fitness(best_sol)}")
+        fprint(f"Best solution (coloring): {best_sol}")
     else:
-        print("No valid coloring found. Try increasing K_UPPER_BOUND or NUM_RUNS.")
+        fprint("No valid coloring found. Try increasing K_UPPER_BOUND or NUM_RUNS.")
 
     return results_log
 
 
 if __name__ == "__main__":
 
+    fprint(f"{time.strftime('%Y-%m-%d %H:%M:%S')}: Starting program")
     NUM_INDIVIDUALS = config.get_individuals()
     NUM_GENERATIONS = config.get_gens()
     NUM_RUNS = config.get_runs()
@@ -304,8 +317,8 @@ if __name__ == "__main__":
         seed=SEED,
     )
 
-    print("-" * 50)
-    # print("Final results:", results)
+    fprint("-" * 50)
+    # fprint("Final results:", results)
 
     # save to file
     def construct_fname(base):
@@ -318,8 +331,8 @@ if __name__ == "__main__":
 
     fname = relative("../results/" + construct_fname(config.get_graph()))
     stats.save_statistics(results, fname)
-    print(f"Results saved to {fname}")
+    fprint(f"{time.strftime('%Y-%m-%d %H:%M:%S')}: Results saved to {fname}")
 
-    results = stats.load_statistics(fname)
+    # results = stats.load_statistics(fname)
 
-    stats.visualize_ga_results(results, best_fitness_target=BEST_FITNESS)
+    # stats.visualize_ga_results(results, best_fitness_target=BEST_FITNESS)
