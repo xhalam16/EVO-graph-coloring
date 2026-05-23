@@ -43,33 +43,6 @@ def fitness(solutions):
     return batch_fitness
 
 
-# Note: this wasn't performing well compared to built-in tournament, so its here only for reference
-def custom_parent_selection(fitness, num_parents, ga_instance):
-    population = ga_instance.population
-    pop_size = np.size(population, axis=0)
-    tournament_size = 3
-    # how much we punish "identical" individuals
-    diversity_factory = 0.5
-    selected_indices = []
-    top_individual = population[np.argmax(fitness)]
-
-    candidates = np.random.randint(0, pop_size, size=(num_parents, tournament_size))
-    similarities = np.sum(population[candidates] == top_individual, axis=2)
-    scores = fitness[candidates] - (diversity_factory * similarities)
-    winners = np.argmax(scores, axis=1)
-    selected_indices = candidates[np.arange(num_parents), winners]
-
-    return population[selected_indices], np.array(selected_indices)
-
-
-def on_stop(ga_instance, values):
-    fprint("GA stopped. Values:", values)
-
-
-def on_generation(ga_instance):
-    fprint("Generated population:", ga_instance.population)
-
-
 def run_GA(
     num_individuals,
     num_generations,
