@@ -77,30 +77,36 @@ def randomize_colors(graph: nx.Graph, n):
     return np.random.randint(0, n, size=graph.number_of_nodes(), dtype=int)
 
 
+# Note: Optimized to O(E)
 def get_per_node_conflicts(graph: nx.Graph, colors):
     colors = np.atleast_2d(colors)
-    adjacency_matrix = nx.to_numpy_array(graph, dtype=int)
-    same_color_matrix = (colors[:, :, None] == colors[:, None, :]).astype(int)
-    conflict_matrix = adjacency_matrix * same_color_matrix
-    return np.sum(conflict_matrix, axis=1)
+    num_batches, num_vertices = colors.shape
+
+    # Extract edges
+    edges = np.array(graph.edges())
+    if len(edges) == 0:
+        return np.zeros((num_batches, num_vertices), dtype=int)
+
+    us = edges[:, 0]
+    vs = edges[:, 1]
+
+    # Find conflicts across all edges for the entire batch
+    # shape: (num_batches, num_edges)
+    is_conflict = (colors[:, us] == colors[:, vs]).astype(int)
+
+    # shape (num_batches, num_vertices)
+    conflicts = np.zeros((num_batches, num_vertices), dtype=int)
+
+    # Create a column vector of batch indices for 2D routing (Shape: B x 1)
+    batch_indices = np.arange(num_batches)[:, None]
+
+    # np.add.at safely accumulates the 1s back to the corresponding node columns.
+    # conflicts[batch, u] += is_conflict[batch, edge]
+    np.add.at(conflicts, (batch_indices, us), is_conflict)
+    np.add.at(conflicts, (batch_indices, vs), is_conflict)
+
+    return conflicts
 
 
 def get_degrees(graph: nx.Graph):
     return np.array([degree for _, degree in graph.degree()])
-
-
-if __name__ == "__main__":
-    graph = nx.gnm_random_graph(n=3, m=2, seed=42, directed=False)
-    random_chromosome = randomize_colors(graph, n=2)
-    print("Random chromosome:", random_chromosome)
-    print("Number of conflicts:", num_conflicts(graph, random_chromosome))
-    print("Per-vertex conflicts:", get_per_node_conflicts(graph, random_chromosome))
-    print("Degrees:", get_degrees(graph))
-    degrees = get_degrees(graph)
-    weights = 1 + (degrees / degrees.max())
-    print("Weights based on degree:", weights)
-    print(
-        "Weighted sum of conflicts:",
-        np.sum(get_per_node_conflicts(graph, random_chromosome)[0] * weights),
-    )
-    visualize_cgraph(graph, random_chromosome)
