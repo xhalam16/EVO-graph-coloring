@@ -2,10 +2,8 @@ import time
 
 from crossover import CrossoverController
 import graph as gr
-import matplotlib.pyplot as plt
 import pygad
 import numpy as np
-import networkx as nx
 import multiprocessing as mp
 from argParse import ArgumentParser
 from mutation import MutationController
@@ -31,21 +29,18 @@ normalized_degrees = 1 + (degrees / degrees.max())
 
 # fitness represents the negative value of conflicts
 BEST_FITNESS = 0
+num_of_calls = 0
 
 
-edges = np.array(common_graph.edges())
-edge_u = edges[:, 0]
-edge_v = edges[:, 1]
-
-# Pre-calculate penalties
-edge_penalties = normalized_degrees[edge_u] + normalized_degrees[edge_v]
-
-
-def fitness(solution):
-    is_conflict = solution[edge_u] == solution[edge_v]
-
-    # Multiply the boolean mask by the penalties and sum
-    return -np.sum(is_conflict * edge_penalties)
+# Note: vectorized
+def fitness(solutions):
+    """
+    solutions shape: (batch_size, num_vertices)
+    """
+    per_node_conflicts = gr.get_per_node_conflicts(common_graph, solutions)
+    weighted_conflicts = per_node_conflicts * normalized_degrees
+    batch_fitness = -np.sum(weighted_conflicts, axis=1)
+    return batch_fitness
 
 
 # Note: this wasn't performing well compared to built-in tournament, so its here only for reference
@@ -90,9 +85,9 @@ def run_GA(
         # gene_space=range(NUM_COLORS),  # possible gene values = color indices
         gene_space=range(best_K),  # possible gene values = color indices
         stop_criteria=f"reach_{BEST_FITNESS}",  # stop when we reach the best fitness
-        fitness_batch_size=1,  # evaluate fitness one by one
-        fitness_func=lambda ga_instance, solution, solution_idx: fitness(
-            solution
+        fitness_batch_size=num_individuals,  # evaluate entire population at once for efficiency
+        fitness_func=lambda ga, solutions, indices: fitness(
+            solutions
         ),  # our custom fitness function
         num_generations=num_generations,  # maximum number of generations
         num_parents_mating=20,  # number of parents to mate
@@ -105,6 +100,7 @@ def run_GA(
         # crossover_type="uniform",  # use uniform crossover
         crossover_type=crossover_strat,  # use our custom crossover
         parent_selection_type="tournament",  # use tournament selection
+        K_tournament=3,  # tournament size for selection
         keep_parents=0,
         keep_elitism=num_individuals // 10,  # top 10%
         initial_population=None,  # random population
@@ -141,6 +137,7 @@ def _ga_worker(args):
 
     # run_GA needs to be updated to return 'fitness_history' and 'evaluations_count'
     # evaluations_count = generations * num_individuals (usually)
+    start_time = time.time()
     found_sol, found_sol_fitness, gen_completed, fitness_history, evals_done = run_GA(
         num_individuals=num_individuals,
         num_generations=max_gens,
@@ -148,6 +145,7 @@ def _ga_worker(args):
         mutation_strat=mutation_strat,
         crossover_strat=crossover_strat,
     )
+    end_time = time.time()
 
     # Return a dictionary for easy parsing
     fprint(f"Run {run_id} for K={best_K} completed with fitness {found_sol_fitness}.")
@@ -158,6 +156,7 @@ def _ga_worker(args):
         "evals": evals_done,
         "history": fitness_history,  # List of best fitness per generation
         "k": best_K,
+        "time": end_time - start_time,
     }
 
 
@@ -302,20 +301,13 @@ if __name__ == "__main__":
         num_generations=NUM_GENERATIONS,
         k_upper_bound=K_UPPER_BOUND,
         k_lower_bound=K_LOWER_BOUND,
-        mutation_strat=(
-            MC.custom_mutation
-            if config.get_mutation() == "custom"
-            else MC.random_mutation
-        ),
-        crossover_strat=(
-            CC.custom_crossover
-            if config.get_crossover() == "custom"
-            else CC.uniform_crossover
-        ),
+        mutation_strat=(MC.determine_operator(config.get_mutation())),
+        crossover_strat=(CC.determine_operator(config.get_crossover())),
         num_processes=config.get_processes(),
         early_stopping=not config.is_statistical_mode(),
         seed=SEED,
     )
+    fprint(f"Number of fitness calls: {num_of_calls}")
 
     fprint("-" * 50)
     # fprint("Final results:", results)
