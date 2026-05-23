@@ -1,3 +1,9 @@
+# File: src/stats.py
+# Statistics and visualization functions for GA results
+# Author: Marek Halamka (xhalam16)
+# Date: May 2026
+
+
 import os
 import numpy as np
 import matplotlib.pyplot as plt

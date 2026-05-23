@@ -1,3 +1,8 @@
+# File: src/hyperparams_winner.py
+# Hyperparameter tuning results analysis and visualization
+# Author: Marek Halamka (xhalam16)
+# Date: May 2026
+
 import os
 import glob
 import argparse
@@ -9,7 +14,7 @@ import seaborn as sns
 import pandas as pd
 
 
-def visualize_heatmaps(results, num_runs):
+def visualize_heatmaps(results):
     plt.rcParams.update(
         {
             "font.size": 18,  # Global base size
@@ -66,9 +71,6 @@ def visualize_heatmaps(results, num_runs):
         ax.set_title(arch)
         ax.invert_yaxis()  # Put lower mutation rates at the bottom
 
-    # plt.suptitle(
-    #     f"Hyperparameter Tuning: Avg Conflicts Heatmap ({num_runs} runs)", fontsize=24
-    # )
     plt.tight_layout()
     plt.show()
 
@@ -156,7 +158,7 @@ def evaluate_configurations(directory, visualize=False):
     find_best_configuration(results)
 
     if visualize:
-        visualize_heatmaps(results, num_runs=len(runs))
+        visualize_heatmaps(results)
 
 
 def find_best_configuration(results):
@@ -187,12 +189,14 @@ def find_best_configuration(results):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Find the best GA configuration")
+    # the directory of the .npz files to analyze
     parser.add_argument(
         "--directory",
         type=str,
         help="Path to the folder containing .npz files",
         required=True,
     )
+    # whether to generate heatmaps for the results
     parser.add_argument(
         "--visualize",
         action="store_true",

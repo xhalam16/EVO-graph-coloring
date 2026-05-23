@@ -1,3 +1,9 @@
+# File: src/visualize.py
+# Visualizes the results of GA experiment
+# Author: Marek Halamka (xhalam16)
+# Date: May 2026
+
+
 import stats
 import sys
 import graph as g

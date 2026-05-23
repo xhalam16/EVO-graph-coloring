@@ -1,7 +1,13 @@
+# File: src/graph.py
+# Graph manipulation and analysis functions for the graph coloring problem
+# Author: Marek Halamka (xhalam16)
+# Date: May 2026
+
 import numpy as np
 import networkx as nx
 
 
+# translate DIMACS .col format to a NetworkX graph
 def graph_from_dimacs(dimacs_fpath):
     graph = nx.Graph()
 

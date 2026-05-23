@@ -1,3 +1,9 @@
+# File: src/mutation.py
+# Mutation operators implementation
+# Author: Marek Halamka (xhalam16)
+# Date: May 2026
+
+
 import numpy as np
 import graph as gr
 

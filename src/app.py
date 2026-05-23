@@ -1,3 +1,8 @@
+# File: src/app.py
+# Main application file for running the genetic algorithm on graph coloring problem
+# Author: Marek Halamka (xhalam16)
+# Date: May 2026
+
 import time
 
 from crossover import CrossoverController
@@ -10,26 +15,28 @@ from mutation import MutationController
 import stats
 
 
-# graph = nx.gnm_random_graph(n=10, m=20)
-# graph = nx.gnp_random_graph(n=10, p=0.3, directed=False)
+# helper function to construct file paths relative to this script's location
 def relative(path):
     import os
 
     return os.path.join(os.path.dirname(__file__), path)
 
 
+# helper function for consistent printing with flush
 def fprint(*args, **kwargs):
     print(*args, **kwargs, flush=True)
 
 
+# parsed CLI arguments
 config = ArgumentParser()
+
+# load the specified graph and precompute degree-based weights for fitness evaluation
 common_graph = gr.graph_from_dimacs(relative(f"../data/{config.get_graph()}.col"))
 degrees = gr.get_degrees(common_graph)
 normalized_degrees = 1 + (degrees / degrees.max())
 
 # fitness represents the negative value of conflicts
 BEST_FITNESS = 0
-num_of_calls = 0
 
 
 # Note: vectorized
@@ -43,6 +50,7 @@ def fitness(solutions):
     return batch_fitness
 
 
+# run the genetic algorithm with the specified parameters and return results
 def run_GA(
     num_individuals,
     num_generations,
@@ -51,32 +59,26 @@ def run_GA(
     crossover_strat,
 ):
     ga = pygad.GA(
-        # initial_population=population,  # use our custom random population
         num_genes=common_graph.number_of_nodes(),  # chromosome length = number of vertices
         sol_per_pop=num_individuals,  # population size
         gene_type=int,  # genes are integers (color indices)
-        # gene_space=range(NUM_COLORS),  # possible gene values = color indices
         gene_space=range(best_K),  # possible gene values = color indices
         stop_criteria=f"reach_{BEST_FITNESS}",  # stop when we reach the best fitness
         fitness_batch_size=num_individuals,  # evaluate entire population at once for efficiency
         fitness_func=lambda ga, solutions, indices: fitness(
             solutions
-        ),  # our custom fitness function
+        ),  # custom fitness function
         num_generations=num_generations,  # maximum number of generations
         num_parents_mating=20,  # number of parents to mate
-        # on_stop=on_stop,  # callback when GA stops
-        # on_generation=on_generation,  # callback on each generation
         # MUTATION
-        # mutation_type=random_mutation,
-        mutation_type=mutation_strat,
+        mutation_type=mutation_strat,  # use specified mutation strategy
         # CROSSOVER
-        # crossover_type="uniform",  # use uniform crossover
-        crossover_type=crossover_strat,  # use our custom crossover
+        crossover_type=crossover_strat,  # use specified crossover strategy
         parent_selection_type="tournament",  # use tournament selection
         K_tournament=3,  # tournament size for selection
         keep_parents=0,
         keep_elitism=num_individuals // 10,  # top 10%
-        initial_population=None,  # random population
+        initial_population=None,  # random initial population
     )
 
     ga.run()
@@ -93,6 +95,7 @@ def run_GA(
     )
 
 
+# helper function passed as callback to multiprocessing pool, runs a single GA instance with given parameters
 def _ga_worker(args):
     (
         run_id,
@@ -108,8 +111,6 @@ def _ga_worker(args):
     seed = (base_seed * 1_000_000) + (best_K * 1000) + run_id
     np.random.seed(seed)
 
-    # run_GA needs to be updated to return 'fitness_history' and 'evaluations_count'
-    # evaluations_count = generations * num_individuals (usually)
     start_time = time.time()
     found_sol, found_sol_fitness, gen_completed, fitness_history, evals_done = run_GA(
         num_individuals=num_individuals,
@@ -120,7 +121,7 @@ def _ga_worker(args):
     )
     end_time = time.time()
 
-    # Return a dictionary for easy parsing
+    # Return results in a structured format
     fprint(f"Run {run_id} for K={best_K} completed with fitness {found_sol_fitness}.")
     return {
         "sol": found_sol,
@@ -133,6 +134,7 @@ def _ga_worker(args):
     }
 
 
+# run the whole program
 def run_program(
     num_individuals,
     num_generations,
@@ -176,6 +178,8 @@ def run_program(
 
     start_time = time.time()
     results_log = {}  # {K: [{"best_fitness": ..., "generations": ..., "time": ...}] }
+
+    # test K's in descending manner
     while True:
         fprint(f"\n--- Testing K = {best_K} ---")
         success = False
@@ -194,9 +198,11 @@ def run_program(
             for r in range(num_runs)
         ]
 
+        # create a multiprocessing pool and run the GA worker function on the tasks
         pool = mp.Pool(processes=num_processes)
 
         try:
+            # iterate over results as they come in and log them
             for result in pool.imap_unordered(_ga_worker, tasks):
 
                 results_log[best_K].append(result)
@@ -206,7 +212,7 @@ def run_program(
 
                 found_K = len(set(found_sol))
 
-                # Check if this specific run found a valid solution
+                # check if this specific run found a valid solution
                 if found_sol_fitness == BEST_FITNESS and found_K <= best_K:
                     # we found a solution, but we DO NOT terminate the pool
                     if not success:
@@ -238,7 +244,7 @@ def run_program(
     end_time = time.time()
     fprint(f"Total time: {end_time - start_time:.2f} seconds")
     if best_sol is not None:
-        fprint(f"Best K found: {best_K} with fitness {fitness(best_sol)}")
+        fprint(f"Best K found: {best_K} with fitness {fitness(best_sol)[0]}")
         fprint(f"Best solution (coloring): {best_sol}")
     else:
         fprint("No valid coloring found. Try increasing K_UPPER_BOUND or NUM_RUNS.")
@@ -249,16 +255,22 @@ def run_program(
 if __name__ == "__main__":
 
     fprint(f"{time.strftime('%Y-%m-%d %H:%M:%S')}: Starting program")
+    # population size
     NUM_INDIVIDUALS = config.get_individuals()
+    # number of generations
     NUM_GENERATIONS = config.get_gens()
+    # number of independent runs per K value
     NUM_RUNS = config.get_runs()
+    # K upper bound (start of search)
     K_UPPER_BOUND = (
         config.get_k_upper()
         if config.get_k_upper() is not None
         else common_graph.number_of_nodes() // 2
     )
+    # K lower bound (stop of search)
     K_LOWER_BOUND = config.get_k_lower()
 
+    # base seed
     SEED = (
         config.get_seed()
         if config.get_seed() is not None
@@ -280,10 +292,8 @@ if __name__ == "__main__":
         early_stopping=not config.is_statistical_mode(),
         seed=SEED,
     )
-    fprint(f"Number of fitness calls: {num_of_calls}")
 
     fprint("-" * 50)
-    # fprint("Final results:", results)
 
     # save to file
     def construct_fname(base):
@@ -297,7 +307,3 @@ if __name__ == "__main__":
     fname = relative("../results/" + construct_fname(config.get_graph()))
     stats.save_statistics(results, fname)
     fprint(f"{time.strftime('%Y-%m-%d %H:%M:%S')}: Results saved to {fname}")
-
-    # results = stats.load_statistics(fname)
-
-    # stats.visualize_ga_results(results, best_fitness_target=BEST_FITNESS)

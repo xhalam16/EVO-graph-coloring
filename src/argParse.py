@@ -1,3 +1,8 @@
+# File: src/argParse.py
+# Argument parsing module for the graph coloring GA experiment
+# Author: Marek Halamka (xhalam16)
+# Date: May 2026
+
 import argparse
 
 
