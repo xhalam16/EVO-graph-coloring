@@ -87,14 +87,14 @@ class ArgumentParser:
         self._parser.add_argument(
             "--mutation",
             type=str,
-            choices=["random", "custom"],
+            choices=["random", "roulette"],
             required=True,
             help="Mutation strategy",
         )
         self._parser.add_argument(
             "--crossover",
             type=str,
-            choices=["custom", "uniform"],
+            choices=["conflict_directed", "uniform"],
             required=True,
             help="Crossover strategy",
         )
