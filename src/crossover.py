@@ -1,4 +1,5 @@
 import numpy as np
+import graph as gr
 
 
 class CrossoverController:
@@ -6,56 +7,42 @@ class CrossoverController:
         self.graph = graph
         self.p_crossover = p_crossover
 
-    def custom_crossover(self, parents, offspring_size, ga_instance):
+    def determine_operator(self, name):
+        if name == "conflict_directed":
+            return self.conflict_directed_crossover
+        elif name == "uniform":
+            return self.uniform_crossover
+        else:
+            raise ValueError(f"Unknown crossover operator: {name}")
+
+    def conflict_directed_crossover(self, parents, offspring_size, ga_instance):
         num_offspring = offspring_size[0]
-        num_nodes = offspring_size[1]
-        offspring = np.empty(offspring_size, dtype=int)
 
-        for i in range(num_offspring):
-            # 1. Pick two parents (rotating through the pool)
-            p1 = parents[i % parents.shape[0]].copy()
-            p2 = parents[(i + 1) % parents.shape[0]].copy()
+        # Pair up parents in rotating manner
+        idx1 = np.arange(num_offspring) % parents.shape[0]
+        idx2 = (np.arange(num_offspring) + 1) % parents.shape[0]
 
-            child = np.full(num_nodes, -1)  # -1 means unassigned
-            unassigned_mask = np.ones(num_nodes, dtype=bool)
+        # shape: (num_offspring, num_nodes)
+        p1_genes = parents[idx1]
+        p2_genes = parents[idx2]
 
-            # We try to fill the child using color classes from parents
-            # We'll alternate between Parent 1 and Parent 2
-            num_colors_to_extract = len(np.unique(p1))
+        # Evaluate the conflicts for the specific parent batches
+        c1 = gr.get_per_node_conflicts(self.graph, p1_genes)
+        c2 = gr.get_per_node_conflicts(self.graph, p2_genes)
 
-            for k in range(num_colors_to_extract):
-                current_parent = p1 if k % 2 == 0 else p2
+        # Determine which parent has fewer conflicts
+        p2_strictly_better = c2 < c1
 
-                # Find the largest color class in the current parent
-                # only considering nodes that haven't been assigned to the child yet
-                remaining_nodes_colors = current_parent[unassigned_mask]
+        # For ties, we decide 50-50
+        coin_flip = np.random.rand(*offspring_size) < 0.5
 
-                if len(remaining_nodes_colors) == 0:
-                    break
+        # Take Parent 2's gene if it has fewer conflicts
+        # OR with 50% chance if they are tied
+        tied = c1 == c2
+        take_p2 = p2_strictly_better | (tied & coin_flip)
 
-                # Find which color ID appears most often in the unassigned set
-                colors, counts = np.unique(remaining_nodes_colors, return_counts=True)
-                best_color = colors[np.argmax(counts)]
-
-                # Identify which nodes in the parent have that color
-                color_class_mask = (current_parent == best_color) & unassigned_mask
-
-                # Assign those nodes to the child using the index 'k' as the new color
-                child[color_class_mask] = k
-
-                # Update the mask: these nodes are no longer unassigned
-                unassigned_mask[color_class_mask] = False
-
-            # 2. Handle "The Leftovers"
-            # If any nodes are still unassigned, give them a random existing color
-            # or a brand new one to ensure the child is a valid individual
-            if np.any(unassigned_mask):
-                leftover_colors = np.random.randint(
-                    0, num_colors_to_extract, size=np.sum(unassigned_mask)
-                )
-                child[unassigned_mask] = leftover_colors
-
-            offspring[i] = child
+        do_crossover = np.random.rand(num_offspring) < self.p_crossover
+        offspring = np.where(take_p2 & do_crossover[:, np.newaxis], p2_genes, p1_genes)
 
         return offspring
 

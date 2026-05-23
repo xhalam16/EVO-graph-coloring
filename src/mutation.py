@@ -7,6 +7,14 @@ class MutationController:
         self.graph = graph
         self.p_mutation = p_mutation
 
+    def determine_operator(self, name):
+        if name == "random":
+            return self.random_mutation
+        elif name == "roulette":
+            return self.roulette_mutation
+        else:
+            raise ValueError(f"Unknown mutation operator: {name}")
+
     def _select_vertices_to_mutate_roulette(self, conflicting_nodes_matrix):
         num_batches, num_vertices = conflicting_nodes_matrix.shape
         row_totals = conflicting_nodes_matrix.sum(axis=1, keepdims=True)
@@ -28,15 +36,17 @@ class MutationController:
         probabilities = conflicting_nodes_matrix / np.maximum(row_totals, 1)
         cumulative_probs = np.cumsum(probabilities, axis=1)
 
+        # repeats each batch index num_mutations[batch_index] times
         batch_indices = np.repeat(np.arange(num_batches), num_mutations)
 
+        # get total_mutations random numbers
         spins = np.random.rand(total_mutations, 1)
 
         selections = (cumulative_probs[batch_indices] > spins).argmax(axis=1)
 
         return batch_indices, selections
 
-    def custom_mutation(self, offspring, ga_instance):
+    def roulette_mutation(self, offspring, ga_instance):
         conflicting_nodes_matrix = gr.get_per_node_conflicts(self.graph, offspring)
         active_rows, active_cols = self._select_vertices_to_mutate_roulette(
             conflicting_nodes_matrix
