@@ -48,6 +48,7 @@ class MutationController:
         # get total_mutations random numbers
         spins = np.random.rand(total_mutations, 1)
 
+        # finds the first index in cumulative_probs[batch_indices] where the random number is less than the cumulative probability
         selections = (cumulative_probs[batch_indices] > spins).argmax(axis=1)
 
         return batch_indices, selections
