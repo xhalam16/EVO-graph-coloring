@@ -69,7 +69,7 @@ def perform_fishers_exact_test(stats1, stats2, for_K, best_fitness=0):
 def calculate_ert(stats, for_K, best_fitness=0):
     """
     Calculates the Expected Running Time (ERT) for a given K value.
-    ERT is defined as the average number of evaluations needed to reach the best fitness,
+    ERT = average number of evaluations needed to reach the best fitness,
     accounting for both successful and unsuccessful runs.
     """
     runs = stats.get(for_K, [])

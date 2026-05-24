@@ -130,6 +130,7 @@ def visualize_ga_results(
             # We take abs value because internal fitness is negative
             hist = [abs(f) for f in r["history"]]
             if len(hist) < max_gens:
+                # Pad with the last value
                 hist.extend([hist[-1]] * (max_gens - len(hist)))
             padded_histories.append(hist)
 

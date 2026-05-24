@@ -106,7 +106,7 @@ def get_per_node_conflicts(graph: nx.Graph, colors):
     # Create a column vector of batch indices for 2D routing (Shape: B x 1)
     batch_indices = np.arange(num_batches)[:, None]
 
-    # np.add.at safely accumulates the 1s back to the corresponding node columns.
+    # np.add.at accumulates the 1s back to the corresponding node columns
     # conflicts[batch, u] += is_conflict[batch, edge]
     np.add.at(conflicts, (batch_indices, us), is_conflict)
     np.add.at(conflicts, (batch_indices, vs), is_conflict)
