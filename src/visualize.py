@@ -8,13 +8,6 @@ import stats
 import sys
 import graph as g
 
-
-def relative(path):
-    import os
-
-    return os.path.join(os.path.dirname(__file__), path)
-
-
 if __name__ == "__main__":
     if len(sys.argv) < 3:
         print("Usage: python visualize.py <results_file.npz> <output_mode>")
@@ -27,7 +20,7 @@ if __name__ == "__main__":
     stats.visualize_ga_results(
         results_log,
         best_fitness_target=0,
-        max_k_to_show=15,
+        max_k_to_show=10,
         output_mode=sys.argv[2],
     )
 
@@ -38,11 +31,11 @@ if __name__ == "__main__":
         if r["fitness"] == 0
     ][0]
 
-    if best_solution:
+    if best_solution and sys.argv[2] == "show":
         best_K, best_sol = best_solution
         graph_name = results_file.split("/")[-1].split("__")[
             0
         ]  # Extract graph name from filename
-        graph = g.graph_from_dimacs(relative(f"../data/{graph_name}.col"))
+        graph = g.graph_from_dimacs(stats.relative(f"../data/{graph_name}.col"))
         print(f"Best solution found for K={best_K}: {best_sol}")
         g.visualize_cgraph(graph, best_sol)

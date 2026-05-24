@@ -10,6 +10,12 @@ import matplotlib.pyplot as plt
 from matplotlib.gridspec import GridSpec
 
 
+def relative(path):
+    import os
+
+    return os.path.join(os.path.dirname(__file__), path)
+
+
 def save_statistics(results_log, filename):
 
     os.makedirs(os.path.dirname(filename), exist_ok=True)
@@ -23,19 +29,25 @@ def load_statistics(filename):
 
 
 def visualize_ga_results(
-    results_log, best_fitness_target=0, max_k_to_show=15, output_mode="show"
+    results_log,
+    best_fitness_target=0,
+    max_k_to_show=15,
+    output_mode="show",
 ):
     """
-        Refined visualization for GA Graph Coloring results.
-        - Filters for the most relevant (lowest) K values.
-        - Inverts negative fitness to positive conflict counts.
-        - 3 Graphs: Eval Boxplots, Final Conflict Distribution, and Full-Width Convergence.
-        Parameters:
+    Visualization for GA Graph Coloring results.
+    - 2 Graphs: Eval Boxplots and Full-Width Convergence
+    Parameters:
     - results_log: Dict of K -> List of runs (each run is a dict with 'fitness', 'history', 'evals')
     - best_fitness_target: The fitness value that indicates a successful solution (default 0 for no conflicts)
     - max_k_to_show: Maximum number of K values to display (default 15)
-    - output_mode: 'show' to display the plot, 'save_single' to save all three graphs in one file, 'save_separate' to save each graph separately
+    - output_mode: 'show' to display the plot, 'save_single' to save all graphs in one file, 'save_separate' to save each graph separately
     """
+    plt.rcParams.update(
+        {
+            "font.size": 18,  # Global base size
+        }
+    )
 
     # We want the lowest K values (the hardest ones)
     all_ks = sorted(results_log.keys())
@@ -59,15 +71,10 @@ def visualize_ga_results(
         default=None,
     )
 
-    fig = plt.figure(figsize=(15, 12))
-    gs = GridSpec(2, 2, figure=fig)
-    fig.suptitle(
-        "GA Analysis",
-        fontsize=16,
-        fontweight="bold",
-    )
+    fig = plt.figure(figsize=(20, 10))
+    gs = GridSpec(2, 1, figure=fig)  # Changed to 2 rows, 1 column
 
-    # --- GRAPH 1 (Top Left): Evaluations vs K ---
+    # --- GRAPH 1 (Top): Evaluations vs K ---
     ax1 = fig.add_subplot(gs[0, 0])
 
     # Filter relevant_ks to only include those that had at least one success
@@ -77,31 +84,37 @@ def visualize_ga_results(
         if any(r["fitness"] == best_fitness_target for r in results_log[k])
     ]
 
-    eval_data = [[r["evals"] for r in results_log[k]] for k in eval_ks]
-    ax1.boxplot(eval_data, labels=eval_ks)
+    if eval_ks:  # Added safety check in case no successes were found
+        eval_data = []
+        custom_labels = []
 
-    ax1.set_title(f"Evaluation Distribution")
+        for k in eval_ks:
+            runs = results_log[k]
+            eval_data.append([r["evals"] for r in runs])
+
+            # Count exactly how many runs hit the target fitness
+            successes = sum(1 for r in runs if r["fitness"] == best_fitness_target)
+            total_runs = len(runs)
+
+            success_prcnt = (successes / total_runs) * 100 if total_runs > 0 else 0
+
+            # Create a label with K on top and (Successes/Total) on bottom
+            custom_labels.append(f"{k}\n({success_prcnt:.1f}%)")
+
+        ax1.boxplot(eval_data, labels=custom_labels)
+
+    ax1.set_title("Evaluation Distribution (+ Success %)")
     ax1.set_xlabel("Number of Colors (K)")
     ax1.set_ylabel("Total Fitness Evaluations")
+    ax1.set_yscale("symlog", linthresh=0.1)
     ax1.grid(True, axis="y", linestyle="--", alpha=0.6)
-    ax1.invert_xaxis()
+    if eval_ks:
+        ax1.invert_xaxis()
 
-    # --- GRAPH 2 (Top Right): Final Conflict Distribution for Failed/Hard K ---
-    ax2 = fig.add_subplot(gs[0, 1])
+    # --- GRAPH 2: Convergence Curves ---
+    ax2 = fig.add_subplot(gs[1, 0])
 
-    # Show the distribution of conflicts for the failed K and the one right above it
     compare_ks = [k for k in [failed_k, lowest_successful_k] if k is not None]
-
-    # Invert negative fitness to positive conflicts
-    conflict_data = [[abs(r["fitness"]) for r in results_log[k]] for k in compare_ks]
-
-    ax2.boxplot(conflict_data, labels=[f"K={k}" for k in compare_ks])
-    ax2.set_title("Conflict Distribution")
-    ax2.set_ylabel("Number of Conflicts")
-    ax2.grid(True, axis="y", linestyle="--", alpha=0.6)
-
-    # --- GRAPH 3 (Bottom): Convergence Curve (Full Width) ---
-    ax3 = fig.add_subplot(gs[1, :])  # Span both columns
 
     # Ks to highlight in trajectory
     ks_to_plot = sorted(list(set(compare_ks)))
@@ -121,29 +134,39 @@ def visualize_ga_results(
             padded_histories.append(hist)
 
         hist_matrix = np.array(padded_histories)
-        mean_hist = np.mean(hist_matrix, axis=0)
-        std_hist = np.std(hist_matrix, axis=0)
+
+        # Median
+        median_hist = np.median(hist_matrix, axis=0)
+
+        # Q1 and Q3 for IQR
+        q1_hist = np.percentile(hist_matrix, 25, axis=0)
+        q3_hist = np.percentile(hist_matrix, 75, axis=0)
+
         gens = np.arange(max_gens)
 
         label = f"K={k} (Failed)" if k == failed_k else f"K={k} (Success)"
         color = colors[idx % len(colors)]
 
-        ax3.plot(gens, mean_hist, label=label, color=color, linewidth=2.5)
-        ax3.fill_between(
-            gens, mean_hist - std_hist, mean_hist + std_hist, color=color, alpha=0.15
-        )
+        # Plot median
+        ax2.plot(gens, median_hist, label=label, color=color, linewidth=2.5)
 
-    ax3.set_title("Convergence Curves (Mean ± Std Dev)")
-    ax3.set_xlabel("Generation")
-    ax3.set_ylabel("Conflicts")
-    ax3.legend(loc="upper right")
-    ax3.grid(True, linestyle=":", alpha=0.8)
+        # Fill between Q1 and Q3
+        ax2.fill_between(gens, q1_hist, q3_hist, color=color, alpha=0.15)
+
+    ax2.set_title("Convergence Curves (Median with IQR)")
+    ax2.set_xlabel("Generation")
+    ax2.set_ylabel("Fitness (Inverted)")
+
+    ax2.set_yscale("symlog", linthresh=0.1)
+    # ax2.axhline(0, color="red", linestyle="--", label="y = 0", xmax=0.95)
+    ax2.legend(loc="upper right")
+    ax2.grid(True, linestyle=":", alpha=0.8)
 
     plt.tight_layout(rect=[0, 0.03, 1, 0.95])
 
     # OUTPUT
     if output_mode == "save_single":
-        # Save single png with all three graphs
+        # Save single png with both graphs
         plt.savefig("ga_dashboard.png", dpi=300, bbox_inches="tight")
         print("Saved dashboard as 'ga_dashboard.png'")
         plt.close(fig)
@@ -155,15 +178,11 @@ def visualize_ga_results(
 
         bbox1 = ax1.get_tightbbox(renderer).transformed(fig.dpi_scale_trans.inverted())
         bbox2 = ax2.get_tightbbox(renderer).transformed(fig.dpi_scale_trans.inverted())
-        bbox3 = ax3.get_tightbbox(renderer).transformed(fig.dpi_scale_trans.inverted())
 
         fig.savefig("ga_evals.png", bbox_inches=bbox1, dpi=300)
-        fig.savefig("ga_conflicts.png", bbox_inches=bbox2, dpi=300)
-        fig.savefig("ga_convergence.png", bbox_inches=bbox3, dpi=300)
+        fig.savefig("ga_convergence.png", bbox_inches=bbox2, dpi=300)
 
-        print(
-            "Saved 3 individual plots: ga_evals.png, ga_conflicts.png, ga_convergence.png"
-        )
+        print("Saved 2 individual plots: ga_evals.png, ga_convergence.png")
         plt.close(fig)
 
     else:  # default to 'show'
