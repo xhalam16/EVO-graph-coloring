@@ -103,7 +103,7 @@ if __name__ == "__main__":
 
     # Fisher's Exact Test for Success Rates (for K=9)
     min_K = 9
-    p_value_fisher = perform_fishers_exact_test(c1_stats, c2_stats, min_K)
+    p_value_fisher = perform_fishers_exact_test(c1_stats, c2_stats, for_K=min_K)
     print(
         "=" * 50
         + f" PERFORMING Fisher's Exact Test for Success Rates at K={min_K} ".center(50)
