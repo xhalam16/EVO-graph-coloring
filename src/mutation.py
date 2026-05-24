@@ -58,13 +58,13 @@ class MutationController:
             conflicting_nodes_matrix
         )
 
-        # Only apply mutation if at least one vertex was selected
+        # only apply mutation if at least one vertex was selected
         if len(active_rows) > 0:
             available_colors = ga_instance.gene_space
-            # Pick random colors for all active nodes simultaneously
+            # pick random colors for all active nodes simultaneously
             random_colors = np.random.choice(available_colors, size=len(active_rows))
 
-            # Apply the mutations to the offspring array
+            # apply the mutations to the offspring array
             offspring[active_rows, active_cols] = random_colors
 
         return offspring
