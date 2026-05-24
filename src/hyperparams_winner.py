@@ -39,7 +39,7 @@ def visualize_heatmaps(results):
         print("No data available to visualize.")
         return
 
-    # Dynamically create subplots based on the number of architectures
+    # Dynamically create subplots based on the number of architectures (2 expected)
     fig, axes = plt.subplots(1, len(architectures), figsize=(6 * len(architectures), 5))
     if len(architectures) == 1:
         axes = [axes]
@@ -122,7 +122,9 @@ def evaluate_configurations(directory, visualize=False):
         # Calculate metrics across R runs
         # Higher is better
         fitness_scores = [run["fitness"] for run in runs]
+        # Lower is better
         conflicts = [-f for f in fitness_scores]
+        # Lower is better
         times = [run["time"] for run in runs]
 
         # 0 conflicts is a success
