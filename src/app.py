@@ -15,13 +15,6 @@ from mutation import MutationController
 import stats
 
 
-# helper function to construct file paths relative to this script's location
-def relative(path):
-    import os
-
-    return os.path.join(os.path.dirname(__file__), path)
-
-
 # helper function for consistent printing with flush
 def fprint(*args, **kwargs):
     print(*args, **kwargs, flush=True)
@@ -31,7 +24,7 @@ def fprint(*args, **kwargs):
 config = ArgumentParser()
 
 # load the specified graph and precompute degree-based weights for fitness evaluation
-common_graph = gr.graph_from_dimacs(relative(f"../data/{config.get_graph()}.col"))
+common_graph = gr.graph_from_dimacs(stats.relative(f"../data/{config.get_graph()}.col"))
 degrees = gr.get_degrees(common_graph)
 normalized_degrees = 1 + (degrees / degrees.max())
 
@@ -304,6 +297,6 @@ if __name__ == "__main__":
         params = f"pop={NUM_INDIVIDUALS}_gens={NUM_GENERATIONS}_pmut={config.get_p_mut()}_pcross={config.get_p_cross()}_mut={config.get_mutation()}_cross={config.get_crossover()}_seed={SEED}"
         return f"{base}__{params}_{timestamp}.npz"
 
-    fname = relative("../results/" + construct_fname(config.get_graph()))
+    fname = stats.relative("../results/" + construct_fname(config.get_graph()))
     stats.save_statistics(results, fname)
     fprint(f"{time.strftime('%Y-%m-%d %H:%M:%S')}: Results saved to {fname}")
