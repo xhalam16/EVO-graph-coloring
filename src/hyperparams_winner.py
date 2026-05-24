@@ -152,10 +152,9 @@ def evaluate_configurations(directory, visualize=False):
         return
 
     # Sort logic:
-    # 1. Success count (Descending, more runs hitting 0 conflicts is better)
-    # 2. Average conflicts (Descending: lower is better)
-    # 3. Average time (Ascending faster is better)
-    results.sort(key=lambda x: (-x["success_count"], x["avg_conflicts"], x["avg_time"]))
+    # 1. Average conflicts (Descending: lower is better)
+    # 2. Average time (Ascending faster is better)
+    results.sort(key=lambda x: (x["avg_conflicts"], x["avg_time"]))
 
     find_best_configuration(results)
 
