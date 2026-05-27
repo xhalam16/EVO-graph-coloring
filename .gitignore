@@ -217,3 +217,13 @@ __marimo__/
 
 
 **/.DS_Store
+
+todo.md
+
+results/
+prezentace/
+*.log
+src/run_tuning.py
+
+xhalam16.zip
+prezentace.pdf
